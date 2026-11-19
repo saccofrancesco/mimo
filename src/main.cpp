@@ -5,7 +5,7 @@ void setup() {
     M5.Display.fillScreen(TFT_BLACK);
     M5.Display.setTextColor(TFT_WHITE);
     M5.Display.setTextSize(2);
-    M5.Display.setCursor(233, 233);
+    M5.Display.setCursor(135, 230);
     M5.Display.println("Hello, StopWatch!");
 }
 
