@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 
 // Geometry for one rounded eye, measured in display pixels from its center
 struct EyePose {
@@ -21,10 +22,13 @@ class MimoFace {
         // Calculate the initial screen-scaled pose and draw it
         void begin();
 
+        // Receive milliseconds since startup for time-based face behavior
+        void update(uint32_t nowMs);
+
     private:
         FacePose pose_;  // Current geometry used when the face is drawn
 
-        // Clear the display and render both eyes from the supplied pose
+        // Render both eyes from the supplied pose
         void drawFace(const FacePose& pose);
 
         // Render one eye from its center-based geometry
