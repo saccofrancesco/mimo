@@ -1,4 +1,5 @@
 #pragma once
+
 #include <stdint.h>
 
 // Geometry for one rounded eye, measured in display pixels from its center
@@ -7,7 +8,7 @@ struct EyePose {
     float centerY;  // Vertical center of the eye
     float width;    // Eye width
     float height;   // Eye height
-    float radius;   // Rounded-corner radius
+    float radius;   // Rounded-corner radius.
 };
 
 // Pair of eye poses that together describe the face
@@ -18,27 +19,30 @@ struct FacePose {
 
 // Builds and renders Mimo's face on the active M5Unified display
 class MimoFace {
-    public:
-        // Calculate and draw the initial pose, then schedule the first blink
-        void begin();
+public:
+    // Calculate and draw the initial pose, then schedule the first blink
+    void begin();
 
-        // Advance the blink animation using milliseconds since startup
-        void update(uint32_t nowMs);
+    // Advance the blink animation using milliseconds since startup
+    void update(uint32_t nowMs);
 
-    private:
-        FacePose basePose_;  // Original open-eye geometry used to build every blink frame
-        FacePose pose_;      // Geometry currently shown on the display
-        uint32_t nextBlinkAtMs_;  // Millisecond deadline for the next blink
-        uint32_t blinkStartedAtMs_;  // Start time of the active blink
-        uint32_t lastBlinkFrameMs_;  // Time the previous animation frame was drawn
-        bool blinkActive_;  // Whether the eyes are currently closing or opening
+private:
+    FacePose basePose_;  // Open-eye geometry used to build blink frames
+    FacePose pose_;  // Geometry currently shown on the display
+    uint32_t nextBlinkAtMs_;  // Next blink deadline, in milliseconds
+    uint32_t blinkStartedAtMs_;  // Start time of the active blink
+    uint32_t lastBlinkFrameMs_;  // Time the previous frame was drawn
+    bool blinkActive_;  // True while the eyes are closing or opening
+    uint32_t blinkFrameCount_;  // Frames rendered in the current blink
+    uint32_t blinkRenderTimeTotalUs_;  // Total display-write time
+    uint32_t blinkRenderTimeMaxUs_;  // Longest display-write time
 
-        // Render both eyes from the supplied pose
-        void drawFace(const FacePose& pose);
+    // Render both eyes from the supplied pose
+    void drawFace(const FacePose& pose);
 
-        // Render one eye from its center-based geometry
-        void drawEye(const EyePose& eye);
+    // Render one eye from its center-based geometry
+    void drawEye(const EyePose& eye);
 
-        // Erase one eye's current rectangle before drawing its updated height
-        void clearEye(const EyePose& eye);
+    // Erase one eye's current rectangle before drawing its updated height
+    void clearEye(const EyePose& eye);
 };
