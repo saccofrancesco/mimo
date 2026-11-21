@@ -1,5 +1,6 @@
 #include <mimo.h>
 #include <M5Unified.h>
+#include <stdint.h>
 
 void MimoFace::begin() {
     // Read the active display dimensions so the face scales to the connected device
@@ -51,4 +52,9 @@ void MimoFace::drawEye(const EyePose& eye) {
     const int height = static_cast<int>(eye.height);
     const int radius = static_cast<int>(eye.radius);
     M5.Display.fillRoundRect(x, y, width, height, radius, TFT_WHITE);
+}
+
+void MimoFace::update(uint32_t nowMs) {
+    // Time-based face behavior can use this timestamp; it is currently a no-op
+    (void)nowMs;
 }
