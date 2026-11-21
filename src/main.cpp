@@ -16,8 +16,9 @@ void setup() {
     mimoFace.begin();
 }
 
-// Arduino calls loop continuously; update the board state and leave time for other work
+// Arduino calls loop continuously; refresh the board and pass uptime to the face update
 void loop() {
     M5.update();
+    mimoFace.update(millis());
     delay(1);
 }
