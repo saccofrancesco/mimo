@@ -19,24 +19,26 @@ struct FacePose {
 // Builds and renders Mimo's face on the active M5Unified display
 class MimoFace {
     public:
-        // Calculate the initial screen-scaled pose and draw it
+        // Calculate and draw the initial pose, then schedule the first blink
         void begin();
 
-        // Receive milliseconds since startup for time-based face behavior
+        // Advance the blink animation using milliseconds since startup
         void update(uint32_t nowMs);
 
     private:
-        FacePose basePose_;
-        FacePose pose_;  // Current geometry used when the face is drawn
-        uint32_t nextBlinkAtMs_;
-        uint32_t blinkStartedAtMs_;
-        uint32_t lastBlinkFrameMs_;
-        bool blinkActive_;
+        FacePose basePose_;  // Original open-eye geometry used to build every blink frame
+        FacePose pose_;      // Geometry currently shown on the display
+        uint32_t nextBlinkAtMs_;  // Millisecond deadline for the next blink
+        uint32_t blinkStartedAtMs_;  // Start time of the active blink
+        uint32_t lastBlinkFrameMs_;  // Time the previous animation frame was drawn
+        bool blinkActive_;  // Whether the eyes are currently closing or opening
 
         // Render both eyes from the supplied pose
         void drawFace(const FacePose& pose);
 
         // Render one eye from its center-based geometry
         void drawEye(const EyePose& eye);
+
+        // Erase one eye's current rectangle before drawing its updated height
         void clearEye(const EyePose& eye);
 };
