@@ -2,6 +2,15 @@
 #include <M5Unified.h>
 #include <stdint.h>
 
+namespace {
+    constexpr uint32_t kBlinkFirstDelayMs = 2200;
+    constexpr uint32_t kBlinkCloseMs = 100;
+    constexpr uint32_t kBlinkOpenMs = 120;
+    constexpr uint32_t kBlinkFrameIntervalMs = 16;
+    constexpr uint32_t kBlinkRepeatDelayMs = 4000;
+    constexpr float kMinimumBlinkHeight = 3.0f;
+}
+
 void MimoFace::begin() {
     // Read the active display dimensions so the face scales to the connected device
     const int screenWidth = M5.Display.width();
@@ -33,6 +42,11 @@ void MimoFace::begin() {
         static_cast<float>(eyeHeight),
         static_cast<float>(radius),
     };
+    basePose_ = pose_;
+    blinkActive_ = false;
+    blinkStartedAtMs_ = 0;
+    lastBlinkFrameMs_ = 0;
+    nextBlinkAtMs_ = millis() + kBlinkFirstDelayMs;
     // Clear the background before drawing the initial pose
     M5.Display.fillScreen(TFT_BLACK);
     drawFace(pose_);
@@ -54,7 +68,56 @@ void MimoFace::drawEye(const EyePose& eye) {
     M5.Display.fillRoundRect(x, y, width, height, radius, TFT_WHITE);
 }
 
+void MimoFace::clearEye(const EyePose& eye) {
+    const int x = static_cast<int>(eye.centerX - eye.width / 2.0f);
+    const int y = static_cast<int>(eye.centerY - eye.height / 2.0f);
+    const int width = static_cast<int>(eye.width);
+    const int height = static_cast<int>(eye.height);
+    M5.Display.fillRect(x, y, width, height, TFT_BLACK);
+}
+
 void MimoFace::update(uint32_t nowMs) {
-    // Time-based face behavior can use this timestamp; it is currently a no-op
-    (void)nowMs;
+    if (!blinkActive_) {
+        if (static_cast<int32_t>(nowMs - nextBlinkAtMs_) < 0) {
+            return;
+        }
+        blinkActive_ = true;
+        blinkStartedAtMs_ = nowMs;
+        lastBlinkFrameMs_ = nowMs - kBlinkFrameIntervalMs;
+    }
+    if (nowMs - lastBlinkFrameMs_ < kBlinkFrameIntervalMs) {
+        return;
+    }
+    lastBlinkFrameMs_ = nowMs;
+    const uint32_t elapsedMs = nowMs - blinkStartedAtMs_;
+    const uint32_t totalBlinkMs = kBlinkCloseMs + kBlinkOpenMs;
+    float openness = 1.0f;
+    if (elapsedMs < kBlinkCloseMs) {
+        openness = 1.0f - elapsedMs / static_cast<float>(kBlinkCloseMs);
+    } else if (elapsedMs < totalBlinkMs) {
+        openness = (elapsedMs - kBlinkCloseMs) / static_cast<float>(kBlinkOpenMs);
+    } else {
+        openness = 1.0f;
+    }
+    FacePose nextPose = basePose_;
+    nextPose.leftEye.height = kMinimumBlinkHeight + (basePose_.leftEye.height - kMinimumBlinkHeight) * openness;
+    nextPose.rightEye.height = kMinimumBlinkHeight + (basePose_.rightEye.height - kMinimumBlinkHeight) * openness;
+    const float leftRadiusLimit = nextPose.leftEye.height / 2.0f;
+    nextPose.leftEye.radius = leftRadiusLimit < basePose_.leftEye.radius ? leftRadiusLimit : basePose_.leftEye.radius;
+    const float rightRadiusLimit = nextPose.rightEye.height / 2.0f;
+    nextPose.rightEye.radius = rightRadiusLimit < basePose_.rightEye.radius ? rightRadiusLimit : basePose_.rightEye.radius;
+    const bool eyeHeightChanged = static_cast<int>(pose_.leftEye.height) != static_cast<int>(nextPose.leftEye.height) || static_cast<int>(pose_.rightEye.height) != static_cast<int>(nextPose.rightEye.height);
+    if (eyeHeightChanged) {
+        clearEye(pose_.leftEye);
+        clearEye(pose_.rightEye);
+        pose_ = nextPose;
+        drawEye(pose_.leftEye);
+        drawEye(pose_.rightEye);
+    } else {
+        pose_ = nextPose;
+    }
+    if (elapsedMs >= totalBlinkMs) {
+        blinkActive_ = false;
+        nextBlinkAtMs_ = nowMs + kBlinkRepeatDelayMs;
+    }
 }
