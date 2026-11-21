@@ -2,12 +2,12 @@
 #include <M5Unified.h>
 #include <mimo.h>
 
-// Keep one face instance so its pose can be reused by the application.
+// Keep one face instance so its pose can be reused by the application
 MimoFace mimoFace;
 
-// Arduino calls setup once to initialize the board and draw the initial face.
+// Arduino calls setup once to initialize the board and draw the initial face
 void setup() {
-    // Initialize the display before asking MimoFace to render on it.
+    // Initialize the display before asking MimoFace to render on it
     auto config = M5.config();
     config.serial_baudrate = 115200;
     M5.begin(config);
@@ -16,7 +16,7 @@ void setup() {
     mimoFace.begin();
 }
 
-// Arduino calls loop continuously; update the board state and leave time for other work.
+// Arduino calls loop continuously; update the board state and leave time for other work
 void loop() {
     M5.update();
     delay(1);
