@@ -1,8 +1,32 @@
 #pragma once
 
-// Draws Mimo's face on the active M5Unified display
+// Geometry for one rounded eye, measured in display pixels from its center
+struct EyePose {
+    float centerX;  // Horizontal center of the eye
+    float centerY;  // Vertical center of the eye
+    float width;    // Eye width
+    float height;   // Eye height
+    float radius;   // Rounded-corner radius
+};
+
+// Pair of eye poses that together describe the face
+struct FacePose {
+    EyePose leftEye;
+    EyePose rightEye;
+};
+
+// Builds and renders Mimo's face on the active M5Unified display
 class MimoFace {
     public:
-        // Clear the display and draw the face using dimensions scaled to the screen
+        // Calculate the initial screen-scaled pose and draw it
         void begin();
+
+    private:
+        FacePose pose_;  // Current geometry used when the face is drawn
+
+        // Clear the display and render both eyes from the supplied pose
+        void drawFace(const FacePose& pose);
+
+        // Render one eye from its center-based geometry
+        void drawEye(const EyePose& eye);
 };
