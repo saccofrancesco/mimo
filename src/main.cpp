@@ -7,6 +7,7 @@ void setup() {
     M5.begin(config);
     Serial.begin(115200);
     Serial.println("StopWatch starter is running");
+    M5.Display.fillScreen(TFT_RED);
 }
 
 void loop() {
