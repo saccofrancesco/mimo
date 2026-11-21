@@ -108,11 +108,13 @@ void MimoFace::update(uint32_t nowMs) {
     nextPose.rightEye.radius = rightRadiusLimit < basePose_.rightEye.radius ? rightRadiusLimit : basePose_.rightEye.radius;
     const bool eyeHeightChanged = static_cast<int>(pose_.leftEye.height) != static_cast<int>(nextPose.leftEye.height) || static_cast<int>(pose_.rightEye.height) != static_cast<int>(nextPose.rightEye.height);
     if (eyeHeightChanged) {
+        M5.Display.startWrite();
         clearEye(pose_.leftEye);
         clearEye(pose_.rightEye);
         pose_ = nextPose;
         drawEye(pose_.leftEye);
         drawEye(pose_.rightEye);
+        M5.Display.endWrite();
     } else {
         pose_ = nextPose;
     }
