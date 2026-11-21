@@ -32,12 +32,13 @@ void MimoFace::begin() {
         static_cast<float>(eyeHeight),
         static_cast<float>(radius),
     };
+    // Clear the background before drawing the initial pose
+    M5.Display.fillScreen(TFT_BLACK);
     drawFace(pose_);
 }
 
-// Redraw the full face from a pose, clearing any previous pixels first
+// Draw both eyes using the supplied face pose
 void MimoFace::drawFace(const FacePose& pose) {
-    M5.Display.fillScreen(TFT_BLACK);
     drawEye(pose.leftEye);
     drawEye(pose.rightEye);
 }
