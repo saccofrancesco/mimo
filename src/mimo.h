@@ -26,11 +26,17 @@ class MimoFace {
         void update(uint32_t nowMs);
 
     private:
+        FacePose basePose_;
         FacePose pose_;  // Current geometry used when the face is drawn
+        uint32_t nextBlinkAtMs_;
+        uint32_t blinkStartedAtMs_;
+        uint32_t lastBlinkFrameMs_;
+        bool blinkActive_;
 
         // Render both eyes from the supplied pose
         void drawFace(const FacePose& pose);
 
         // Render one eye from its center-based geometry
         void drawEye(const EyePose& eye);
+        void clearEye(const EyePose& eye);
 };
