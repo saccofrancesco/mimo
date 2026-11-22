@@ -336,6 +336,10 @@ void MimoFace::showThinking(uint32_t nowMs) {
         makeSquintEye(idlePose_.rightEye, 1.06f, 0.94f, -2.0f);
     thinkingPose.leftEye.centerX += 5.0f;
     thinkingPose.rightEye.centerX += 5.0f;
+    thinkingPose.leftEye.upperLid = 0.30f;
+    thinkingPose.rightEye.upperLid = 0.30f;
+    thinkingPose.leftEye.lowerLid = 0.12f;
+    thinkingPose.rightEye.lowerLid = 0.12f;
     setBaseExpression(BaseExpression::Thinking, thinkingPose, nowMs);
 }
 
