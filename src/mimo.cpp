@@ -303,6 +303,12 @@ void MimoFace::begin() {
     touchVelocityY_ = 0.0f;
     tiltTargetX_ = 0.0f;
     tiltTargetY_ = 0.0f;
+    shakeTargetX_ = 0.0f;
+    shakeTargetY_ = 0.0f;
+    shakeOffsetX_ = 0.0f;
+    shakeOffsetY_ = 0.0f;
+    shakeVelocityX_ = 0.0f;
+    shakeVelocityY_ = 0.0f;
     touchActive_ = false;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
@@ -588,7 +594,8 @@ void MimoFace::showSleepy(uint32_t nowMs) {
     playKeyframes(sleepyKeyframes_, 2, nowMs, true);
 }
 
-void MimoFace::showDizzy(uint32_t nowMs) {
+void MimoFace::startDizzySequence(uint32_t nowMs, PlaybackMode playbackMode,
+                                  bool returnToBase) {
     browseIndex_ = 11;
     FacePose first = makeSquintPose(idlePose_, 1.55f, 1.55f, -3.0f);
     first.leftEye.radius = first.leftEye.width / 2.0f;
@@ -604,7 +611,27 @@ void MimoFace::showDizzy(uint32_t nowMs) {
     dizzyKeyframes_[0] = Keyframe{first, 180, 150, Easing::Spring};
     dizzyKeyframes_[1] = Keyframe{second, 210, 150, Easing::Spring};
     dizzyKeyframes_[2] = Keyframe{settle, 210, 360, Easing::Spring};
-    playKeyframes(dizzyKeyframes_, 3, nowMs, true);
+    playKeyframes(dizzyKeyframes_, 3, nowMs, returnToBase, playbackMode);
+}
+
+void MimoFace::showDizzy(uint32_t nowMs) {
+    startDizzySequence(nowMs, PlaybackMode::Once, true);
+}
+
+void MimoFace::showDizzyLoop(uint32_t nowMs) {
+    startDizzySequence(nowMs, PlaybackMode::Loop, false);
+}
+
+void MimoFace::resumeBaseExpression(uint32_t nowMs) {
+    const uint8_t savedBrowseIndex = browseIndex_;
+    if (activeBaseExpression_ == BaseExpression::Listening) {
+        showListening(nowMs);
+    } else if (activeBaseExpression_ == BaseExpression::Thinking) {
+        showThinking(nowMs);
+    } else {
+        showIdle(nowMs);
+    }
+    browseIndex_ = savedBrowseIndex;
 }
 
 void MimoFace::showListening(uint32_t nowMs) {
@@ -741,6 +768,21 @@ void MimoFace::setTiltTarget(float normalizedX, float normalizedY) {
         normalizedY = 1.0f;
     tiltTargetX_ = normalizedX * M5.Display.width() * 0.075f;
     tiltTargetY_ = normalizedY * M5.Display.height() * 0.075f;
+}
+
+void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
+                              float intensity) {
+    if (normalizedX < -1.0f)
+        normalizedX = -1.0f;
+    if (normalizedX > 1.0f)
+        normalizedX = 1.0f;
+    if (normalizedY < -1.0f)
+        normalizedY = -1.0f;
+    if (normalizedY > 1.0f)
+        normalizedY = 1.0f;
+    const float strength = clampUnit(intensity);
+    shakeTargetX_ = normalizedX * M5.Display.width() * 0.025f * strength;
+    shakeTargetY_ = normalizedY * M5.Display.height() * 0.025f * strength;
 }
 
 void MimoFace::showExpressionAt(uint8_t index, uint32_t nowMs) {
@@ -955,15 +997,7 @@ void MimoFace::update(uint32_t nowMs) {
                 const bool shouldReturnToBase = returnToBaseAfterSequence_;
                 returnToBaseAfterSequence_ = false;
                 if (shouldReturnToBase) {
-                    if (activeBaseExpression_ == BaseExpression::Listening) {
-                        showListening(nowMs);
-                    } else if (activeBaseExpression_ ==
-                               BaseExpression::Thinking) {
-                        showThinking(nowMs);
-                    } else {
-                        transitionTo(activeBasePose_, nowMs,
-                                     kExpressionTransitionMs);
-                    }
+                    resumeBaseExpression(nowMs);
                 }
             }
         }
@@ -1030,10 +1064,25 @@ void MimoFace::update(uint32_t nowMs) {
                        kInteractionStepSeconds;
     touchOffsetX_ += touchVelocityX_ * kInteractionStepSeconds;
     touchOffsetY_ += touchVelocityY_ * kInteractionStepSeconds;
-    nextPose.leftEye.centerX += touchOffsetX_;
-    nextPose.rightEye.centerX += touchOffsetX_;
-    nextPose.leftEye.centerY += touchOffsetY_;
-    nextPose.rightEye.centerY += touchOffsetY_;
+
+    // A quicker spring turns sudden device movement into a brief face recoil.
+    constexpr float kShakeStiffness = 235.0f;
+    constexpr float kShakeDamping = 18.0f;
+    shakeVelocityX_ += ((shakeTargetX_ - shakeOffsetX_) * kShakeStiffness -
+                        shakeVelocityX_ * kShakeDamping) *
+                       kInteractionStepSeconds;
+    shakeVelocityY_ += ((shakeTargetY_ - shakeOffsetY_) * kShakeStiffness -
+                        shakeVelocityY_ * kShakeDamping) *
+                       kInteractionStepSeconds;
+    shakeOffsetX_ += shakeVelocityX_ * kInteractionStepSeconds;
+    shakeOffsetY_ += shakeVelocityY_ * kInteractionStepSeconds;
+
+    const float gazeOffsetX = touchOffsetX_ + shakeOffsetX_;
+    const float gazeOffsetY = touchOffsetY_ + shakeOffsetY_;
+    nextPose.leftEye.centerX += gazeOffsetX;
+    nextPose.rightEye.centerX += gazeOffsetX;
+    nextPose.leftEye.centerY += gazeOffsetY;
+    nextPose.rightEye.centerY += gazeOffsetY;
 
     // Skip drawing unless pixel rounding changes the eye or its lid coverage
     const bool poseChanged =
