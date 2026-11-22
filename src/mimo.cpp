@@ -137,9 +137,12 @@ void MimoFace::begin() {
     transitionStartedAtMs_ = 0;
     transitionDurationMs_ = 0;
     transitionActive_ = false;
-    activeHappyKeyframeIndex_ = 0;
+    activeKeyframes_ = nullptr;
+    activeKeyframeCount_ = 0;
+    activeKeyframeIndex_ = 0;
     keyframeHoldUntilMs_ = 0;
-    happySequenceActive_ = false;
+    sequenceActive_ = false;
+    returnToIdleAfterSequence_ = false;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
     lastFrameMs_ = millis();
@@ -171,9 +174,36 @@ void MimoFace::transitionTo(
     }
 }
 
+// Start a keyframe sequence and optionally return to idle when it ends
+void MimoFace::playKeyframes(
+    const Keyframe* keyframes,
+    uint8_t keyframeCount,
+    uint32_t nowMs,
+    bool returnToIdle) {
+    // Ignore sequences without any poses
+    if (keyframes == nullptr || keyframeCount == 0) {
+        return;
+    }
+
+    // Store the sequence state and begin transitioning to its first pose
+    activeKeyframes_ = keyframes;
+    activeKeyframeCount_ = keyframeCount;
+    activeKeyframeIndex_ = 0;
+    keyframeHoldUntilMs_ = 0;
+    sequenceActive_ = true;
+    returnToIdleAfterSequence_ = returnToIdle;
+    transitionTo(
+        activeKeyframes_[0].pose,
+        nowMs,
+        activeKeyframes_[0].transitionMs);
+}
+
 // Request a transition back to the default face pose
 void MimoFace::showIdle(uint32_t nowMs) {
-    happySequenceActive_ = false;
+    sequenceActive_ = false;
+    activeKeyframes_ = nullptr;
+    activeKeyframeCount_ = 0;
+    returnToIdleAfterSequence_ = false;
     transitionTo(idlePose_, nowMs, kExpressionTransitionMs);
 }
 
@@ -195,12 +225,7 @@ void MimoFace::showHappy(uint32_t nowMs) {
         175,
         80,
     };
-    activeHappyKeyframeIndex_ = 0;
-    happySequenceActive_ = true;
-    transitionTo(
-        happyKeyframes_[0].pose,
-        nowMs,
-        happyKeyframes_[0].transitionMs);
+    playKeyframes(happyKeyframes_, 3, nowMs, true);
 }
 
 // Draw both eyes using the supplied face pose
@@ -255,24 +280,31 @@ void MimoFace::update(uint32_t nowMs) {
                 easedProgress);
         }
     }
-    if (happySequenceActive_) {
+    if (sequenceActive_) {
+        // Hold each completed pose before advancing to the next keyframe
         if (transitionJustFinished) {
             keyframeHoldUntilMs_ =
-                nowMs + happyKeyframes_[activeHappyKeyframeIndex_].holdMs;
+                nowMs + activeKeyframes_[activeKeyframeIndex_].holdMs;
         } else if (
             !transitionActive_ &&
             static_cast<int32_t>(nowMs - keyframeHoldUntilMs_) >= 0) {
-            if (activeHappyKeyframeIndex_ + 1 < 3) {
-                ++activeHappyKeyframeIndex_;
+            ++activeKeyframeIndex_;
+            if (activeKeyframeIndex_ < activeKeyframeCount_) {
                 const Keyframe& nextKeyframe =
-                    happyKeyframes_[activeHappyKeyframeIndex_];
+                    activeKeyframes_[activeKeyframeIndex_];
                 transitionTo(
                     nextKeyframe.pose,
                     nowMs,
                     nextKeyframe.transitionMs);
             } else {
-                happySequenceActive_ = false;
-                transitionTo(idlePose_, nowMs, kExpressionTransitionMs);
+                sequenceActive_ = false;
+                activeKeyframes_ = nullptr;
+                activeKeyframeCount_ = 0;
+                // Return to idle only when the sequence requests it
+                if (returnToIdleAfterSequence_) {
+                    returnToIdleAfterSequence_ = false;
+                    transitionTo(idlePose_, nowMs, kExpressionTransitionMs);
+                }
             }
         }
     }
