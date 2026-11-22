@@ -19,12 +19,43 @@ namespace {
     constexpr uint32_t kMetricsWindowMs = 5000;
     // Happy and idle expressions use the same transition duration
     constexpr uint32_t kExpressionTransitionMs = 280;
-    // Shape adjustments applied to the default eye geometry for a happy face
-    constexpr float kHappyEyeWidthScale = 1.18f;
-    constexpr float kHappyEyeHeightScale = 0.34f;
+    // Apply squint dimensions and a vertical offset to a copy of an eye pose
+    EyePose makeSquintEye(
+        const EyePose& source,
+        float widthScale,
+        float heightScale,
+        float verticalOffset) {
+        EyePose eye = source;
+        eye.width *= widthScale;
+        eye.height *= heightScale;
+        eye.centerY += verticalOffset;
+        const float halfWidth = eye.width / 2.0f;
+        const float halfHeight = eye.height / 2.0f;
+        eye.radius = halfWidth < halfHeight ? halfWidth : halfHeight;
+        return eye;
+    }
+    // Build a face pose by applying the same squint to both eyes
+    FacePose makeSquintPose(
+        const FacePose& source,
+        float widthScale,
+        float heightScale,
+        float verticalOffset) {
+        return FacePose{
+            makeSquintEye(
+                source.leftEye,
+                widthScale,
+                heightScale,
+                verticalOffset),
+            makeSquintEye(
+                source.rightEye,
+                widthScale,
+                heightScale,
+                verticalOffset),
+        };
+    }
 }
 
-// Linearly interpolate between two scalar values.
+// Linearly interpolate between two scalar values
 float mixValue(float from, float to, float amount) {
     return from + (to - from) * amount;
 }
@@ -106,6 +137,9 @@ void MimoFace::begin() {
     transitionStartedAtMs_ = 0;
     transitionDurationMs_ = 0;
     transitionActive_ = false;
+    activeHappyKeyframeIndex_ = 0;
+    keyframeHoldUntilMs_ = 0;
+    happySequenceActive_ = false;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
     lastFrameMs_ = millis();
@@ -139,19 +173,34 @@ void MimoFace::transitionTo(
 
 // Request a transition back to the default face pose
 void MimoFace::showIdle(uint32_t nowMs) {
+    happySequenceActive_ = false;
     transitionTo(idlePose_, nowMs, kExpressionTransitionMs);
 }
 
 // Build and request the happy expression from the default face pose
 void MimoFace::showHappy(uint32_t nowMs) {
-    FacePose happyPose = idlePose_;
-    happyPose.leftEye.width *= kHappyEyeWidthScale;
-    happyPose.rightEye.width *= kHappyEyeWidthScale;
-    happyPose.leftEye.height *= kHappyEyeHeightScale;
-    happyPose.rightEye.height *= kHappyEyeHeightScale;
-    happyPose.leftEye.radius = happyPose.leftEye.height / 2.0f;
-    happyPose.rightEye.radius = happyPose.rightEye.height / 2.0f;
-    transitionTo(happyPose, nowMs, kExpressionTransitionMs);
+    // Build the timed poses that make up the happy expression sequence
+    happyKeyframes_[0] = Keyframe{
+        makeSquintPose(idlePose_, 0.92f, 0.78f, 4.0f),
+        90,
+        25,
+    };
+    happyKeyframes_[1] = Keyframe{
+        makeSquintPose(idlePose_, 1.75f, 0.24f, 0.0f),
+        170,
+        250,
+    };
+    happyKeyframes_[2] = Keyframe{
+        makeSquintPose(idlePose_, 1.50f, 0.32f, -2.0f),
+        130,
+        180,
+    };
+    activeHappyKeyframeIndex_ = 0;
+    happySequenceActive_ = true;
+    transitionTo(
+        happyKeyframes_[0].pose,
+        nowMs,
+        happyKeyframes_[0].transitionMs);
 }
 
 // Draw both eyes using the supplied face pose
@@ -187,11 +236,14 @@ void MimoFace::update(uint32_t nowMs) {
     // Count updates that pass the cadence check for the performance report
     ++scheduledFrameCount_;
     // Advance the base pose toward its target during a transition
+    // Track when the transition reaches its target pose
+    bool transitionJustFinished = false;
     if (transitionActive_) {
         const uint32_t transitionElapsedMs = nowMs - transitionStartedAtMs_;
         if (transitionElapsedMs >= transitionDurationMs_) {
             basePose_ = transitionTargetPose_;
             transitionActive_ = false;
+            transitionJustFinished = true;
         } else {
             const float progress =
                 transitionElapsedMs / static_cast<float>(transitionDurationMs_);
@@ -201,6 +253,27 @@ void MimoFace::update(uint32_t nowMs) {
                 transitionFromPose_,
                 transitionTargetPose_,
                 easedProgress);
+        }
+    }
+    if (happySequenceActive_) {
+        if (transitionJustFinished) {
+            keyframeHoldUntilMs_ =
+                nowMs + happyKeyframes_[activeHappyKeyframeIndex_].holdMs;
+        } else if (
+            !transitionActive_ &&
+            static_cast<int32_t>(nowMs - keyframeHoldUntilMs_) >= 0) {
+            if (activeHappyKeyframeIndex_ + 1 < 3) {
+                ++activeHappyKeyframeIndex_;
+                const Keyframe& nextKeyframe =
+                    happyKeyframes_[activeHappyKeyframeIndex_];
+                transitionTo(
+                    nextKeyframe.pose,
+                    nowMs,
+                    nextKeyframe.transitionMs);
+            } else {
+                happySequenceActive_ = false;
+                transitionTo(idlePose_, nowMs, kExpressionTransitionMs);
+            }
         }
     }
     // Start at the deadline; signed delta handles millis() wrapping
