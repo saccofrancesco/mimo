@@ -96,6 +96,12 @@ public:
     void showNext(uint32_t nowMs);
     void showPrevious(uint32_t nowMs);
 
+    // Move the gaze toward a screen point while touch is held
+    void setTouchTarget(int16_t screenX, int16_t screenY);
+
+    // Return the gaze toward the center after touch release
+    void releaseTouch();
+
     // Select the listening expression
     void showListening(uint32_t nowMs);
 
@@ -143,6 +149,12 @@ private:
     int8_t playbackDirection_;  // Direction through ping-pong keyframes
     bool returnToBaseAfterSequence_;  // Return to base after the sequence
     uint8_t browseIndex_;  // Current position in the expression browse order
+    float touchTargetX_;  // Horizontal gaze destination in display pixels
+    float touchTargetY_;  // Vertical gaze destination in display pixels
+    float touchOffsetX_;  // Current horizontal gaze offset
+    float touchOffsetY_;  // Current vertical gaze offset
+    float touchVelocityX_;  // Horizontal gaze spring velocity
+    float touchVelocityY_;  // Vertical gaze spring velocity
 
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
