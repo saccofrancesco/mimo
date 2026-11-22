@@ -3,6 +3,8 @@
 #include <M5Unified.h>
 #include <math.h>
 #include <mimo.h>
+#include <stdio.h>
+#include <string.h>
 
 // Keep one face instance so its pose can be reused by the application
 MimoFace mimoFace;
@@ -22,6 +24,8 @@ constexpr uint32_t kShakeQuietDurationMs = 650;
 constexpr uint32_t kShakeSequenceTimeoutMs = 1500;
 constexpr uint32_t kShakeMaximumSwingGapMs = 480;
 constexpr uint32_t kShakeMinimumSwingGapMs = 90;
+constexpr uint32_t kDiagnosticRefreshIntervalMs = 120;
+constexpr uint32_t kDiagnosticToggleHoldMs = 1000;
 constexpr float kStrongShakeAxisDelta = 0.32f;
 constexpr float kStrongShakeJerk = 0.50f;
 constexpr uint8_t kRequiredShakeSwings = 4;
@@ -49,6 +53,152 @@ int8_t previousShakeDirection = 0;
 uint32_t shakeSequenceStartedMs = 0;
 uint32_t lastStrongShakeMs = 0;
 uint32_t shakeQuietStartedMs = 0;
+bool diagnosticMode = false;
+bool diagnosticToggleLatched = false;
+bool diagnosticComboToggled = false;
+uint32_t diagnosticComboStartedMs = 0;
+uint32_t lastDiagnosticRefreshMs = 0;
+bool diagnosticImuAvailable = false;
+float diagnosticAccelX = 0.0f;
+float diagnosticAccelY = 0.0f;
+float diagnosticAccelZ = 0.0f;
+float diagnosticGyroX = 0.0f;
+float diagnosticGyroY = 0.0f;
+float diagnosticGyroZ = 0.0f;
+int diagnosticTouchX = 0;
+int diagnosticTouchY = 0;
+bool diagnosticTouchPressed = false;
+char diagnosticLastEvent[40] = "Waiting for input";
+
+void startVibration(uint8_t strength, uint16_t durationMs);
+
+void setDiagnosticEvent(const char *event) {
+    snprintf(diagnosticLastEvent, sizeof(diagnosticLastEvent), "%s", event);
+}
+
+void drawDiagnosticLine(uint8_t row, const char *text) {
+    constexpr int kLeftMargin = 6;
+    constexpr int kTopMargin = 5;
+    constexpr int kLineHeight = 10;
+    const int y = kTopMargin + row * kLineHeight;
+    M5.Display.fillRect(kLeftMargin, y, M5.Display.width() - 2 * kLeftMargin,
+                        kLineHeight, TFT_BLACK);
+    M5.Display.drawString(text, kLeftMargin, y);
+}
+
+void refreshDiagnosticScreen(uint32_t nowMs, bool forceRefresh = false) {
+    if (!forceRefresh &&
+        nowMs - lastDiagnosticRefreshMs < kDiagnosticRefreshIntervalMs) {
+        return;
+    }
+    lastDiagnosticRefreshMs = nowMs;
+
+    diagnosticImuAvailable = M5.Imu.update();
+    if (diagnosticImuAvailable) {
+        const auto imu = M5.Imu.getImuData();
+        diagnosticAccelX = imu.accel.x;
+        diagnosticAccelY = imu.accel.y;
+        diagnosticAccelZ = imu.accel.z;
+        diagnosticGyroX = imu.gyro.x;
+        diagnosticGyroY = imu.gyro.y;
+        diagnosticGyroZ = imu.gyro.z;
+    }
+
+    const bool touchAvailable = M5.Touch.isEnabled();
+    if (touchAvailable) {
+        const auto touch = M5.Touch.getDetail(0);
+        diagnosticTouchX = touch.x;
+        diagnosticTouchY = touch.y;
+        diagnosticTouchPressed = touch.isPressed();
+        if (touch.wasPressed()) {
+            snprintf(diagnosticLastEvent, sizeof(diagnosticLastEvent),
+                     "Touch down %d,%d", touch.x, touch.y);
+        } else if (touch.wasReleased()) {
+            setDiagnosticEvent("Touch released");
+        }
+    } else {
+        diagnosticTouchPressed = false;
+    }
+
+    M5.Display.setFont(&fonts::Font0);
+    M5.Display.setTextDatum(textdatum_t::top_left);
+    M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
+
+    char line[48];
+    drawDiagnosticLine(0, "MIMO HARDWARE DIAGNOSTICS");
+    drawDiagnosticLine(1, "Hold A+B for 1s to exit");
+    snprintf(line, sizeof(line), "DISPLAY %d x %d", M5.Display.width(),
+             M5.Display.height());
+    drawDiagnosticLine(2, line);
+    snprintf(line, sizeof(line), "TOUCH %s", touchAvailable ? "ready" : "off");
+    drawDiagnosticLine(3, line);
+    snprintf(line, sizeof(line), "TOUCH %s at %d,%d",
+             diagnosticTouchPressed ? "down" : "up", diagnosticTouchX,
+             diagnosticTouchY);
+    drawDiagnosticLine(4, line);
+    drawDiagnosticLine(5,
+                       diagnosticImuAvailable ? "IMU ready" : "IMU no sample");
+    snprintf(line, sizeof(line), "ACCEL X%+.2f Y%+.2f Z%+.2f", diagnosticAccelX,
+             diagnosticAccelY, diagnosticAccelZ);
+    drawDiagnosticLine(6, line);
+    snprintf(line, sizeof(line), "GYRO  X%+.1f Y%+.1f Z%+.1f", diagnosticGyroX,
+             diagnosticGyroY, diagnosticGyroZ);
+    drawDiagnosticLine(7, line);
+    drawDiagnosticLine(8, vibrationReady ? "VIBRATION ready" : "VIBRATION off");
+    drawDiagnosticLine(9, "A: vibration pulse    B: refresh");
+    snprintf(line, sizeof(line), "LAST %s", diagnosticLastEvent);
+    drawDiagnosticLine(10, line);
+}
+
+// Consume A+B while the diagnostic screen is entered or exited
+bool updateDiagnosticMode(uint32_t nowMs) {
+    const bool bothButtonsPressed = M5.BtnA.isPressed() && M5.BtnB.isPressed();
+    if (bothButtonsPressed) {
+        if (diagnosticComboStartedMs == 0) {
+            diagnosticComboStartedMs = nowMs;
+            diagnosticToggleLatched = true;
+        }
+        if (!diagnosticComboToggled &&
+            nowMs - diagnosticComboStartedMs >= kDiagnosticToggleHoldMs) {
+            diagnosticMode = !diagnosticMode;
+            diagnosticComboToggled = true;
+            diagnosticComboStartedMs = 0;
+            if (diagnosticMode) {
+                M5.Display.fillScreen(TFT_BLACK);
+                setDiagnosticEvent("Diagnostics opened");
+                refreshDiagnosticScreen(nowMs, true);
+            } else {
+                mimoFace.redraw();
+            }
+            return true;
+        }
+        return true;
+    }
+
+    if (diagnosticToggleLatched) {
+        diagnosticComboStartedMs = 0;
+        if (!M5.BtnA.isPressed() && !M5.BtnB.isPressed()) {
+            diagnosticToggleLatched = false;
+            diagnosticComboToggled = false;
+        }
+        return true;
+    }
+    diagnosticComboStartedMs = 0;
+    return false;
+}
+
+void handleDiagnosticMode(uint32_t nowMs) {
+    if (M5.BtnA.wasClicked()) {
+        startVibration(180, 90);
+        setDiagnosticEvent("Button A vibration pulse");
+        refreshDiagnosticScreen(nowMs, true);
+    }
+    if (M5.BtnB.wasClicked()) {
+        setDiagnosticEvent("Button B refresh");
+        refreshDiagnosticScreen(nowMs, true);
+    }
+    refreshDiagnosticScreen(nowMs);
+}
 
 void resetShakeSequence() {
     shakeSwingCount = 0;
@@ -343,6 +493,20 @@ void loop() {
     M5.update();
     const uint32_t nowMs = millis();
     updateVibration(nowMs);
+    const bool diagnosticToggleHandled = updateDiagnosticMode(nowMs);
+    if (diagnosticMode) {
+        if (diagnosticToggleHandled) {
+            refreshDiagnosticScreen(nowMs);
+        } else {
+            handleDiagnosticMode(nowMs);
+        }
+        delay(1);
+        return;
+    }
+    if (diagnosticToggleHandled) {
+        delay(1);
+        return;
+    }
     if (M5.BtnA.wasClicked()) {
         interruptShakeReaction();
         mimoFace.showPrevious(nowMs);
