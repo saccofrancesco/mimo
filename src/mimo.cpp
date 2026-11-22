@@ -1,7 +1,6 @@
 #include <mimo.h>
 #include <M5Unified.h>
 #include <stdint.h>
-#include <math.h>
 
 namespace {
     // Blink timing uses milliseconds; minimum eye height uses display pixels
@@ -226,6 +225,21 @@ void MimoFace::showHappy(uint32_t nowMs) {
         80,
     };
     playKeyframes(happyKeyframes_, 3, nowMs, true);
+}
+
+void MimoFace::showSurprised(uint32_t nowMs) {
+    // Build the poses and start the surprised expression sequence
+    surprisedKeyframes_[0] = Keyframe{
+        makeSquintPose(idlePose_, 0.95f, 0.78f, 4.0f),
+        90,
+        25,
+    };
+    surprisedKeyframes_[1] = Keyframe{
+        makeSquintPose(idlePose_, 2.30f, 1.0f, -2.0f),
+        180,
+        350,
+    };
+    playKeyframes(surprisedKeyframes_, 2, nowMs, true);
 }
 
 // Draw both eyes using the supplied face pose
