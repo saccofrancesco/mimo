@@ -422,6 +422,25 @@ void MimoFace::begin() {
     drawFace(pose_);
 }
 
+// Restore the current face after a temporary screen replaces it
+void MimoFace::redraw() {
+    const uint32_t nowMs = millis();
+    const bool dizzyActive =
+        sequenceActive_ && activeKeyframes_ == dizzyKeyframes_;
+
+    M5.Display.startWrite();
+    M5.Display.fillScreen(TFT_BLACK);
+    drawFace(pose_);
+    if (dizzyActive) {
+        drawDizzySpiral(pose_.leftEye, nowMs, -1);
+        drawDizzySpiral(pose_.rightEye, nowMs, 1);
+        lastDizzyPatternFrameMs_ = nowMs;
+    } else {
+        lastDizzyPatternFrameMs_ = 0;
+    }
+    M5.Display.endWrite();
+}
+
 // Select a persistent expression and transition to its pose
 void MimoFace::setBaseExpression(BaseExpression expression,
                                  const FacePose &targetPose, uint32_t nowMs) {
