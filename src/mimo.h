@@ -24,6 +24,13 @@ struct Keyframe {
     uint32_t holdMs;  // Time to hold this pose, in milliseconds
 };
 
+// Persistent expressions used as the base for temporary keyframe sequences
+enum class BaseExpression : uint8_t {
+    Idle,
+    Listening,
+    Thinking,
+};
+
 // Animates Mimo's face expressions and reports display performance
 class MimoFace {
 public:
@@ -42,10 +49,18 @@ public:
     // Start the surprised expression keyframe sequence
     void showSurprised(uint32_t nowMs);
 
+    // Select the listening expression
+    void showListening(uint32_t nowMs);
+
+    // Select the thinking expression
+    void showThinking(uint32_t nowMs);
+
 private:
-    FacePose basePose_;  // Open-eye geometry used to build blink frames
+    FacePose basePose_;  // Active pose before breathing and blinking
     FacePose pose_;  // Geometry currently shown on the display
     FacePose idlePose_;  // Default face geometry
+    FacePose activeBasePose_;  // Persistent pose used by temporary sequences
+    BaseExpression activeBaseExpression_;  // Currently selected base expression
     FacePose transitionFromPose_;  // Starting pose for the active transition
     FacePose transitionTargetPose_;  // Target pose for the active transition
     uint32_t transitionStartedAtMs_;  // Start time of the active transition
@@ -67,7 +82,7 @@ private:
     uint8_t activeKeyframeIndex_;  // Index of the pose being played
     uint32_t keyframeHoldUntilMs_;  // Deadline for the next keyframe
     bool sequenceActive_;  // Whether a keyframe sequence is playing
-    bool returnToIdleAfterSequence_;  // Return to idle when the sequence ends
+    bool returnToBaseAfterSequence_;  // Return to base after the sequence
 
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
@@ -83,10 +98,16 @@ private:
         const FacePose& targetPose,
         uint32_t nowMs,
         uint32_t durationMs);
-    // Play keyframes and optionally return to idle when the sequence ends
+    // Play keyframes and optionally return to the base expression when finished
     void playKeyframes(
         const Keyframe* keyframes,
         uint8_t keyframeCount,
         uint32_t nowMs,
-        bool returnToIdle);
+        bool returnToBase);
+
+    // Set the persistent expression and transition to its pose
+    void setBaseExpression(
+        BaseExpression expression,
+        const FacePose& targetPose,
+        uint32_t nowMs);
 };
