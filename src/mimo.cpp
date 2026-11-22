@@ -132,6 +132,57 @@ void projectFaceOnHead(FacePose &pose, float centerX, float centerY,
     projectEye(pose.rightEye, 1.0f);
 }
 
+// Return a short, slow gaze toward one of four directions during idle
+struct EyeAttentionOffset {
+    float x;
+    float y;
+};
+
+EyeAttentionOffset sampleIdleGlance(uint32_t nowMs, float screenWidth,
+                                    float screenHeight) {
+    constexpr uint32_t kStartupDelayMs = 1200;
+    constexpr uint32_t kGlancePeriodMs = 5200;
+    constexpr uint32_t kGlanceInMs = 280;
+    constexpr uint32_t kGlanceHoldUntilMs = 1180;
+    constexpr uint32_t kGlanceEndMs = 1460;
+    if (nowMs < kStartupDelayMs) {
+        return {0.0f, 0.0f};
+    }
+
+    const uint32_t elapsedMs = nowMs - kStartupDelayMs;
+    const uint32_t cycleIndex = elapsedMs / kGlancePeriodMs;
+    const uint32_t cyclePhaseMs = elapsedMs % kGlancePeriodMs;
+    const uint32_t directionSeed = cycleIndex * 1664525u + 1013904223u;
+    const uint8_t direction = static_cast<uint8_t>((directionSeed >> 16) % 4);
+
+    float targetX = 0.0f;
+    float targetY = 0.0f;
+    if (direction == 0) {
+        targetX = -screenWidth * 0.015f;
+    } else if (direction == 1) {
+        targetX = screenWidth * 0.015f;
+    } else if (direction == 2) {
+        targetY = -screenHeight * 0.012f;
+    } else {
+        targetY = screenHeight * 0.012f;
+    }
+
+    float amount = 0.0f;
+    if (cyclePhaseMs < kGlanceInMs) {
+        amount = applyEasing(Easing::Smooth,
+                             cyclePhaseMs / static_cast<float>(kGlanceInMs));
+    } else if (cyclePhaseMs < kGlanceHoldUntilMs) {
+        amount = 1.0f;
+    } else if (cyclePhaseMs < kGlanceEndMs) {
+        const float returnProgress =
+            (cyclePhaseMs - kGlanceHoldUntilMs) /
+            static_cast<float>(kGlanceEndMs - kGlanceHoldUntilMs);
+        amount = 1.0f - applyEasing(Easing::Smooth, returnProgress);
+    }
+
+    return {targetX * amount, targetY * amount};
+}
+
 // Limit a normalized fraction to the range used for lid coverage
 float clampUnit(float value) {
     if (value < 0.0f) {
@@ -1176,8 +1227,29 @@ void MimoFace::update(uint32_t nowMs) {
     shakeOffsetX_ += shakeVelocityX_ * kInteractionStepSeconds;
     shakeOffsetY_ += shakeVelocityY_ * kInteractionStepSeconds;
 
-    const float gazeOffsetX = touchOffsetX_ + shakeOffsetX_;
-    const float gazeOffsetY = touchOffsetY_ + shakeOffsetY_;
+    // Small idle glances yield as tilt becomes the stronger attention cue.
+    float idleGlanceX = 0.0f;
+    float idleGlanceY = 0.0f;
+    if (activeBaseExpression_ == BaseExpression::Idle && !sequenceActive_ &&
+        !transitionActive_ && !touchActive_) {
+        const float gazeRangeX = M5.Display.width() * 0.075f;
+        const float gazeRangeY = M5.Display.height() * 0.075f;
+        const float horizontalTilt =
+            gazeRangeX > 0.0f ? fabsf(tiltTargetX_ / gazeRangeX) : 0.0f;
+        const float verticalTilt =
+            gazeRangeY > 0.0f ? fabsf(tiltTargetY_ / gazeRangeY) : 0.0f;
+        const float strongerTilt =
+            horizontalTilt > verticalTilt ? horizontalTilt : verticalTilt;
+        const float attentionWeight =
+            1.0f - clampUnit((strongerTilt - 0.08f) / 0.32f);
+        const EyeAttentionOffset glance =
+            sampleIdleGlance(nowMs, M5.Display.width(), M5.Display.height());
+        idleGlanceX = glance.x * attentionWeight;
+        idleGlanceY = glance.y * attentionWeight;
+    }
+
+    const float gazeOffsetX = touchOffsetX_ + shakeOffsetX_ + idleGlanceX;
+    const float gazeOffsetY = touchOffsetY_ + shakeOffsetY_ + idleGlanceY;
     projectFaceOnHead(nextPose, M5.Display.width() / 2.0f,
                       M5.Display.height() / 2.0f, M5.Display.height(), headYaw_,
                       headPitch_, headRoll_);
