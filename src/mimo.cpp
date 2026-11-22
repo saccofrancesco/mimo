@@ -52,6 +52,31 @@ namespace {
                 verticalOffset),
         };
     }
+
+    // Clamp progress and apply the selected transition curve
+    float applyEasing(Easing easing, float progress) {
+        // Keep every curve within its expected input range
+        if (progress < 0.0f) {
+            progress = 0.0f;
+        } else if (progress > 1.0f) {
+            progress = 1.0f;
+        }
+        if (easing == Easing::Snappy) {
+            // Use a cubic ease-out for a quick start and gentle finish
+            const float inverse = 1.0f - progress;
+            return 1.0f - inverse * inverse * inverse;
+        }
+        if (easing == Easing::Spring) {
+            if (progress >= 1.0f) {
+                return 1.0f;
+            }
+            // Use a damped cosine that overshoots before settling
+            return 1.0f -
+                   expf(-6.5f * progress) * cosf(10.0f * progress);
+        }
+        // Smoothstep is the default easing curve
+        return progress * progress * (3.0f - 2.0f * progress);
+    }
 }
 
 // Linearly interpolate between two scalar values
@@ -178,11 +203,13 @@ void MimoFace::setBaseExpression(
 void MimoFace::transitionTo(
     const FacePose& targetPose,
     uint32_t nowMs,
-    uint32_t durationMs) {
+    uint32_t durationMs,
+    Easing easing) {
     transitionFromPose_ = basePose_;
     transitionTargetPose_ = targetPose;
     transitionStartedAtMs_ = nowMs;
     transitionDurationMs_ = durationMs;
+    transitionEasing_ = easing;
     transitionActive_ = durationMs > 0;
     if (!transitionActive_) {
         basePose_ = targetPose;
@@ -210,7 +237,8 @@ void MimoFace::playKeyframes(
     transitionTo(
         activeKeyframes_[0].pose,
         nowMs,
-        activeKeyframes_[0].transitionMs);
+        activeKeyframes_[0].transitionMs,
+        activeKeyframes_[0].easing);
 }
 
 // Request a transition back to the default face pose
@@ -223,18 +251,15 @@ void MimoFace::showHappy(uint32_t nowMs) {
     // Build the timed poses that make up the happy expression sequence
     happyKeyframes_[0] = Keyframe{
         makeSquintPose(idlePose_, 1.16f, 0.79f, 4.0f),
-        115,
-        20,
+        115, 20, Easing::Snappy,
     };
     happyKeyframes_[1] = Keyframe{
         makeSquintPose(idlePose_, 1.87f, 0.20f, 0.0f),
-        225,
-        140,
+        225, 140, Easing::Spring,
     };
     happyKeyframes_[2] = Keyframe{
         makeSquintPose(idlePose_, 1.74f, 0.24f, -2.0f),
-        175,
-        80,
+        175, 80, Easing::Smooth,
     };
     playKeyframes(happyKeyframes_, 3, nowMs, true);
 }
@@ -243,13 +268,11 @@ void MimoFace::showSurprised(uint32_t nowMs) {
     // Build surprised keyframes from idle geometry and start the sequence
     surprisedKeyframes_[0] = Keyframe{
         makeSquintPose(idlePose_, 0.95f, 0.78f, 4.0f),
-        90,
-        25,
+        90, 25, Easing::Snappy,
     };
     surprisedKeyframes_[1] = Keyframe{
         makeSquintPose(idlePose_, 2.30f, 1.0f, -2.0f),
-        180,
-        350,
+        180, 350, Easing::Spring,
     };
     playKeyframes(surprisedKeyframes_, 2, nowMs, true);
 }
@@ -318,7 +341,7 @@ void MimoFace::update(uint32_t nowMs) {
             const float progress =
                 transitionElapsedMs / static_cast<float>(transitionDurationMs_);
             const float easedProgress =
-                progress * progress * (3.0f - 2.0f * progress);
+                applyEasing(transitionEasing_, progress);
             basePose_ = interpolateFacePose(
                 transitionFromPose_,
                 transitionTargetPose_,
@@ -340,7 +363,8 @@ void MimoFace::update(uint32_t nowMs) {
                 transitionTo(
                     nextKeyframe.pose,
                     nowMs,
-                    nextKeyframe.transitionMs);
+                    nextKeyframe.transitionMs,
+                    nextKeyframe.easing);
             } else {
                 sequenceActive_ = false;
                 activeKeyframes_ = nullptr;
