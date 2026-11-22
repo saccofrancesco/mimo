@@ -15,6 +15,8 @@ namespace {
     constexpr float kBreathingAmplitude = 0.02f;
     constexpr uint32_t kBreathingPeriodMs = 4000;
     constexpr float kPi = 3.14159265f;
+    // Report update and rendering metrics at this interval
+    constexpr uint32_t kMetricsWindowMs = 5000;
 }
 
 void MimoFace::begin() {
@@ -53,10 +55,13 @@ void MimoFace::begin() {
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
     lastFrameMs_ = millis();
-    blinkFrameCount_ = 0;
-    blinkRenderTimeTotalUs_ = 0;
-    blinkRenderTimeMaxUs_ = 0;
-    // Leave a short pause before the first blink after initialization
+    // Start the performance window and clear its counters
+    metricsWindowStartedMs_ = millis();
+    scheduledFrameCount_ = 0;
+    drawCount_ = 0;
+    totalRenderTimeUs_ = 0;
+    maximumRenderTimeUs_ = 0;
+    // Set the first blink deadline after a short startup pause
     nextBlinkAtMs_ = millis() + kBlinkFirstDelayMs;
     // Clear the background before drawing the initial pose
     M5.Display.fillScreen(TFT_BLACK);
@@ -88,19 +93,17 @@ void MimoFace::clearEye(const EyePose& eye) {
 }
 
 void MimoFace::update(uint32_t nowMs) {
-    // Update both animations at a fixed cadence to limit display work
+    // Update animations at a fixed cadence to limit display work
     if (nowMs - lastFrameMs_ < kBlinkFrameIntervalMs) {
         return;
     }
     lastFrameMs_ = nowMs;
-
-    // Signed delta keeps the deadline check safe when millis() wraps
+    // Count updates that pass the cadence check for the performance report
+    ++scheduledFrameCount_;
+    // Start at the deadline; signed delta handles millis() wrapping
     if (!blinkActive_ && static_cast<int32_t>(nowMs - nextBlinkAtMs_) >= 0) {
         blinkActive_ = true;
         blinkStartedAtMs_ = nowMs;
-        blinkFrameCount_ = 0;
-        blinkRenderTimeTotalUs_ = 0;
-        blinkRenderTimeMaxUs_ = 0;
     }
     const uint32_t totalBlinkMs = kBlinkCloseMs + kBlinkOpenMs;
     uint32_t elapsedMs = 0;
@@ -156,7 +159,7 @@ void MimoFace::update(uint32_t nowMs) {
         static_cast<int>(pose_.rightEye.height) !=
             static_cast<int>(nextPose.rightEye.height);
     if (eyeHeightChanged) {
-        // Measure the display transaction for this changed animation frame
+        // Measure the time spent updating the display for this frame
         const uint32_t renderStartedUs = micros();
         M5.Display.startWrite();
         clearEye(pose_.leftEye);
@@ -166,30 +169,40 @@ void MimoFace::update(uint32_t nowMs) {
         drawEye(pose_.rightEye);
         M5.Display.endWrite();
         const uint32_t renderTimeUs = micros() - renderStartedUs;
-        ++blinkFrameCount_;
-        blinkRenderTimeTotalUs_ += renderTimeUs;
-        if (renderTimeUs > blinkRenderTimeMaxUs_) {
-            blinkRenderTimeMaxUs_ = renderTimeUs;
+        ++drawCount_;
+        totalRenderTimeUs_ += renderTimeUs;
+        if (renderTimeUs > maximumRenderTimeUs_) {
+            maximumRenderTimeUs_ = renderTimeUs;
         }
     } else {
         pose_ = nextPose;
     }
-    // Log frame rate and render timing when the blink completes
     if (blinkFinished) {
-        const float blinkFps = blinkFrameCount_ * 1000.0f / elapsedMs;
+        blinkActive_ = false;
+        // Schedule the next blink after this one finishes
+        nextBlinkAtMs_ = nowMs + kBlinkRepeatDelayMs;
+    }
+
+    // Report update and draw rates and render latency for each metrics window
+    const uint32_t windowMs = nowMs - metricsWindowStartedMs_;
+    if (windowMs >= kMetricsWindowMs) {
+        const float updateFps = scheduledFrameCount_ * 1000.0f / windowMs;
+        const float drawFps = drawCount_ * 1000.0f / windowMs;
         const float averageRenderMs =
-            blinkFrameCount_ > 0
-                ? blinkRenderTimeTotalUs_ / (blinkFrameCount_ * 1000.0f)
+            drawCount_ > 0
+                ? totalRenderTimeUs_ / (drawCount_ * 1000.0f)
                 : 0.0f;
         Serial.printf(
-            "[Mimo perf] frames=%lu duration=%lums fps=%.1f "
-            "render_avg=%.2fms render_max=%.2fms\n",
-            static_cast<unsigned long>(blinkFrameCount_),
-            static_cast<unsigned long>(elapsedMs),
-            blinkFps,
+            "[Mimo perf] update_fps=%.1f draw_fps=%.1f "
+            "draw_avg=%.2fms draw_max=%.2fms\n",
+            updateFps,
+            drawFps,
             averageRenderMs,
-            blinkRenderTimeMaxUs_ / 1000.0f);
-        blinkActive_ = false;
-        nextBlinkAtMs_ = nowMs + kBlinkRepeatDelayMs;
+            maximumRenderTimeUs_ / 1000.0f);
+        metricsWindowStartedMs_ = nowMs;
+        scheduledFrameCount_ = 0;
+        drawCount_ = 0;
+        totalRenderTimeUs_ = 0;
+        maximumRenderTimeUs_ = 0;
     }
 }
