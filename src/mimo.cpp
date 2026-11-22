@@ -1,6 +1,7 @@
 #include <mimo.h>
 #include <M5Unified.h>
 #include <stdint.h>
+#include <math.h>
 
 namespace {
     // Blink timing uses milliseconds; minimum eye height uses display pixels
@@ -10,6 +11,10 @@ namespace {
     constexpr uint32_t kBlinkFrameIntervalMs = 16;
     constexpr uint32_t kBlinkRepeatDelayMs = 4000;
     constexpr float kMinimumBlinkHeight = 3.0f;
+    // Breathing varies eye height by 2% over a four-second cycle
+    constexpr float kBreathingAmplitude = 0.02f;
+    constexpr uint32_t kBreathingPeriodMs = 4000;
+    constexpr float kPi = 3.14159265f;
 }
 
 void MimoFace::begin() {
@@ -47,7 +52,7 @@ void MimoFace::begin() {
     basePose_ = pose_;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
-    lastBlinkFrameMs_ = 0;
+    lastFrameMs_ = millis();
     blinkFrameCount_ = 0;
     blinkRenderTimeTotalUs_ = 0;
     blinkRenderTimeMaxUs_ = 0;
@@ -83,44 +88,56 @@ void MimoFace::clearEye(const EyePose& eye) {
 }
 
 void MimoFace::update(uint32_t nowMs) {
-    if (!blinkActive_) {
-        // Signed comparison keeps the deadline check safe across millis() wrap
-        if (static_cast<int32_t>(nowMs - nextBlinkAtMs_) < 0) {
-            return;
-        }
+    // Update both animations at a fixed cadence to limit display work
+    if (nowMs - lastFrameMs_ < kBlinkFrameIntervalMs) {
+        return;
+    }
+    lastFrameMs_ = nowMs;
+
+    // Signed delta keeps the deadline check safe when millis() wraps
+    if (!blinkActive_ && static_cast<int32_t>(nowMs - nextBlinkAtMs_) >= 0) {
         blinkActive_ = true;
         blinkStartedAtMs_ = nowMs;
-        lastBlinkFrameMs_ = nowMs - kBlinkFrameIntervalMs;
         blinkFrameCount_ = 0;
         blinkRenderTimeTotalUs_ = 0;
         blinkRenderTimeMaxUs_ = 0;
     }
-    // Limit drawing frequency to avoid rendering on every main-loop pass
-    if (nowMs - lastBlinkFrameMs_ < kBlinkFrameIntervalMs) {
-        return;
-    }
-    lastBlinkFrameMs_ = nowMs;
-    const uint32_t elapsedMs = nowMs - blinkStartedAtMs_;
     const uint32_t totalBlinkMs = kBlinkCloseMs + kBlinkOpenMs;
+    uint32_t elapsedMs = 0;
     float openness = 1.0f;
-    // Linearly close, then reopen the eyes over the configured blink durations
-    if (elapsedMs < kBlinkCloseMs) {
-        openness = 1.0f - elapsedMs / static_cast<float>(kBlinkCloseMs);
-    } else if (elapsedMs < totalBlinkMs) {
-        openness =
-            (elapsedMs - kBlinkCloseMs) /
-            static_cast<float>(kBlinkOpenMs);
-    } else {
-        openness = 1.0f;
+    bool blinkFinished = false;
+    if (blinkActive_) {
+        elapsedMs = nowMs - blinkStartedAtMs_;
+        // Linearly close, then reopen the eyes over the configured durations
+        if (elapsedMs < kBlinkCloseMs) {
+            openness = 1.0f - elapsedMs / static_cast<float>(kBlinkCloseMs);
+        } else if (elapsedMs < totalBlinkMs) {
+            openness =
+                (elapsedMs - kBlinkCloseMs) /
+                static_cast<float>(kBlinkOpenMs);
+        } else {
+            openness = 1.0f;
+            blinkFinished = true;
+        }
     }
-    // Start from the open pose and cap each radius at half its eye height
+
+    // Use uptime to calculate the point in the repeating breathing cycle
+    const float phase =
+        2.0f * kPi * (nowMs % kBreathingPeriodMs) /
+        static_cast<float>(kBreathingPeriodMs);
+    const float breathingScale = 1.0f + kBreathingAmplitude * sin(phase);
     FacePose nextPose = basePose_;
+
+    // Apply breathing first, then scale eye height by the blink openness
+    const float leftBreathingHeight = basePose_.leftEye.height * breathingScale;
+    const float rightBreathingHeight =
+        basePose_.rightEye.height * breathingScale;
     nextPose.leftEye.height =
         kMinimumBlinkHeight +
-        (basePose_.leftEye.height - kMinimumBlinkHeight) * openness;
+        (leftBreathingHeight - kMinimumBlinkHeight) * openness;
     nextPose.rightEye.height =
         kMinimumBlinkHeight +
-        (basePose_.rightEye.height - kMinimumBlinkHeight) * openness;
+        (rightBreathingHeight - kMinimumBlinkHeight) * openness;
     const float leftRadiusLimit = nextPose.leftEye.height / 2.0f;
     nextPose.leftEye.radius =
         leftRadiusLimit < basePose_.leftEye.radius
@@ -132,14 +149,14 @@ void MimoFace::update(uint32_t nowMs) {
             ? rightRadiusLimit
             : basePose_.rightEye.radius;
 
-    // Redraw only when the integer pixel height changes
+    // Integer pixel heights determine whether the rendered eyes visibly change
     const bool eyeHeightChanged =
         static_cast<int>(pose_.leftEye.height) !=
             static_cast<int>(nextPose.leftEye.height) ||
         static_cast<int>(pose_.rightEye.height) !=
             static_cast<int>(nextPose.rightEye.height);
     if (eyeHeightChanged) {
-        // Group clearing and drawing in one display write transaction
+        // Measure the display transaction for this changed animation frame
         const uint32_t renderStartedUs = micros();
         M5.Display.startWrite();
         clearEye(pose_.leftEye);
@@ -157,8 +174,8 @@ void MimoFace::update(uint32_t nowMs) {
     } else {
         pose_ = nextPose;
     }
-    if (elapsedMs >= totalBlinkMs) {
-        // Report rendered frame rate and display-write timing for this blink
+    // Log frame rate and render timing when the blink completes
+    if (blinkFinished) {
         const float blinkFps = blinkFrameCount_ * 1000.0f / elapsedMs;
         const float averageRenderMs =
             blinkFrameCount_ > 0
@@ -173,7 +190,6 @@ void MimoFace::update(uint32_t nowMs) {
             averageRenderMs,
             blinkRenderTimeMaxUs_ / 1000.0f);
         blinkActive_ = false;
-        // Schedule the next blink relative to the completion of this one
         nextBlinkAtMs_ = nowMs + kBlinkRepeatDelayMs;
     }
 }
