@@ -8,7 +8,7 @@ struct EyePose {
     float centerY;  // Vertical center of the eye
     float width;    // Eye width
     float height;   // Eye height
-    float radius;   // Rounded-corner radius.
+    float radius;   // Rounded-corner radius
 };
 
 // Pair of eye poses that together describe the face
@@ -17,13 +17,13 @@ struct FacePose {
     EyePose rightEye;
 };
 
-// Builds and renders Mimo's face on the active M5Unified display
+// Renders Mimo's face with a breathing animation and periodic blinks
 class MimoFace {
 public:
-    // Calculate and draw the initial pose, then schedule the first blink
+    // Draw the initial pose and initialize the animation timers
     void begin();
 
-    // Advance the blink animation using milliseconds since startup
+    // Advance the face animations using milliseconds since startup
     void update(uint32_t nowMs);
 
 private:
@@ -31,7 +31,7 @@ private:
     FacePose pose_;  // Geometry currently shown on the display
     uint32_t nextBlinkAtMs_;  // Next blink deadline, in milliseconds
     uint32_t blinkStartedAtMs_;  // Start time of the active blink
-    uint32_t lastBlinkFrameMs_;  // Time the previous frame was drawn
+    uint32_t lastFrameMs_;  // Time the previous frame was drawn
     bool blinkActive_;  // True while the eyes are closing or opening
     uint32_t blinkFrameCount_;  // Frames rendered in the current blink
     uint32_t blinkRenderTimeTotalUs_;  // Total display-write time
