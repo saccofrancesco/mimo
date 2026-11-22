@@ -20,17 +20,19 @@ void setup() {
 void loop() {
     M5.update();
     const uint32_t nowMs = millis();
-    // Ignore line endings and route H/I serial commands to face expressions
+    // Ignore line endings and route H/I/S serial commands to face expressions
     while (Serial.available() > 0) {
         const char command = static_cast<char>(Serial.read());
         if (command == '\r' || command == '\n') {
             continue;
         }
         Serial.printf("[Mimo] received: %c\n", command);
-        if (command == 'h' || command == 'H') {
-            mimoFace.showHappy(nowMs);
-        } else if (command == 'i' || command == 'I') {
+        if (command == 'i' || command == 'I') {
             mimoFace.showIdle(nowMs);
+        } else if (command == 'h' || command == 'H') {
+            mimoFace.showHappy(nowMs);
+        } else if (command == 's' || command == 'S') {
+            mimoFace.showSurprised(nowMs);
         }
     }
     mimoFace.update(nowMs);
