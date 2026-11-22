@@ -26,9 +26,21 @@ public:
     // Advance animations and collect metrics using uptime in milliseconds
     void update(uint32_t nowMs);
 
+    // Request the happy expression
+    void showHappy(uint32_t nowMs);
+
+    // Request the default idle expression
+    void showIdle(uint32_t nowMs);
+
 private:
     FacePose basePose_;  // Open-eye geometry used to build blink frames
     FacePose pose_;  // Geometry currently shown on the display
+    FacePose idlePose_;  // Default face geometry
+    FacePose transitionFromPose_;  // Starting pose for the active transition
+    FacePose transitionTargetPose_;  // Target pose for the active transition
+    uint32_t transitionStartedAtMs_;  // Start time of the active transition
+    uint32_t transitionDurationMs_;  // Duration of the active transition
+    bool transitionActive_;  // Whether an expression transition is in progress
     uint32_t nextBlinkAtMs_;  // Next blink deadline, in milliseconds
     uint32_t blinkStartedAtMs_;  // Start time of the active blink
     uint32_t lastFrameMs_;  // Time the previous frame was drawn
@@ -47,4 +59,10 @@ private:
 
     // Erase one eye's current rectangle before drawing its updated height
     void clearEye(const EyePose& eye);
+
+    // Set the transition target and timing for an expression change
+    void transitionTo(
+        const FacePose& targetPose,
+        uint32_t nowMs,
+        uint32_t durationMs);
 };
