@@ -1,231 +1,235 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 #pragma once
 
-#include <stdint.h>
+#include <M5Unified.h>
 
-// Geometry and expression controls for one rounded eye
-struct EyePose {
-    float centerX;  // Horizontal center in display pixels
-    float centerY;  // Vertical center in display pixels
-    float width;  // Eye width in display pixels
-    float height;  // Eye height in display pixels
-    float radius;  // Rounded-corner radius in display pixels
-    float upperLid;  // Upper-lid closure amount
-    float upperLidTilt;  // Upper-lid tilt
-    float lowerLid;  // Lower-lid closure amount
-    float browY;  // Brow offset from the eye center in display pixels
-    float browTilt;  // Brow tilt
-    float browOpacity;  // Brow opacity
-    float angle;  // Eye rotation angle
-};
-
-// Pair of eye poses that together describe the face
-struct FacePose {
-    EyePose leftEye;
-    EyePose rightEye;
-};
-
-// Curves that control how a pose moves during a transition
-enum class Easing : uint8_t {
-    Smooth,  // Smooth acceleration and deceleration
-    Snappy,  // Quick start with a gentle finish
-    Spring,  // Damped overshoot before settling at the target
-};
-
-// Controls how the player continues after its final keyframe.
-enum class PlaybackMode : uint8_t {
-    Once,
-    Loop,
-    PingPong,
-};
-
-// One face pose and its timing within an expression sequence
-struct Keyframe {
-    FacePose pose;  // Pose to reach for this keyframe
-    uint32_t transitionMs;  // Time to transition to this pose, in milliseconds
-    uint32_t holdMs;  // Time to hold this pose, in milliseconds
-    Easing easing;  // Curve used to reach this pose
-};
-
-// Persistent expressions used as the base for temporary keyframe sequences
-enum class BaseExpression : uint8_t {
-    Idle,
+enum class ExpressionId : uint8_t {
+    Idle = 0,
     Listening,
     Thinking,
+    Happy,
+    Excited,
+    Curious,
+    Confused,
+    Angry,
+    Surprised,
+    Sad,
+    Sleepy,
+    Dizzy,
+    Count,
 };
 
-// Animates Mimo's face expressions and reports display performance
 class MimoFace {
-public:
-    // Draw the initial pose and initialize the animation timers
-    void begin();
+  public:
+    enum class Easing : uint8_t { Smooth, Snappy, Spring };
+    enum class PlaybackMode : uint8_t { Once, Loop, PingPong };
 
-    // Advance animations and collect metrics using uptime in milliseconds
+    struct Oscillator {
+        float offset;
+        float amplitude;
+        float angularFrequency;
+        float phase;
+    };
+
+    struct MotionProfile {
+        Oscillator faceX;
+        Oscillator faceY;
+        Oscillator eyeX;
+        Oscillator eyeY;
+        Oscillator scale;
+        uint16_t blendInMs;
+        uint16_t blendOutMs;
+    };
+
+    struct BlinkSettings {
+        bool enabled;
+        uint16_t initialDelayMs;
+        uint16_t minIntervalMs;
+        uint16_t maxIntervalMs;
+        uint16_t closeMs;
+        uint16_t openMs;
+    };
+
+    struct EyePose {
+        float x;
+        float y;
+        float width;
+        float height;
+        float roundness;
+        float upperLid;
+        float upperLidTilt;
+        float lowerLid;
+        float browY;
+        float browTilt;
+        float browOpacity;
+        float angle;
+    };
+
+    struct Pose {
+        EyePose leftEye;
+        EyePose rightEye;
+        float faceScale;
+        float faceX;
+        float faceY;
+        float headYaw;
+        float headPitch;
+        float headRoll;
+    };
+
+    struct Keyframe {
+        Pose pose;
+        uint16_t transitionMs;
+        uint16_t holdMs;
+        Easing easing;
+    };
+
+    struct ExpressionSpec {
+        const char *name;
+        const Keyframe *keyframes;
+        uint8_t keyframeCount;
+        PlaybackMode defaultPlaybackMode;
+        BlinkSettings blink;
+        MotionProfile motion;
+        bool persistent;
+    };
+
+    bool begin();
     void update(uint32_t nowMs);
-
-    // Restore the current face after another screen has been displayed
-    void redraw();
-
-    // Request the default idle expression
-    void showIdle(uint32_t nowMs);
-
-    // Start a timed sequence of happy expression poses
-    void showHappy(uint32_t nowMs);
-
-    // Start the surprised expression keyframe sequence
-    void showSurprised(uint32_t nowMs);
-
-    // Start the excited expression keyframe sequence
-    void showExcited(uint32_t nowMs);
-
-    // Start the curious expression keyframe sequence
-    void showCurious(uint32_t nowMs);
-
-    // Start the confused expression keyframe sequence
-    void showConfused(uint32_t nowMs);
-
-    // Start the angry expression keyframe sequence
-    void showAngry(uint32_t nowMs);
-
-    // Start the sad expression keyframe sequence
-    void showSad(uint32_t nowMs);
-
-    // Start the sleepy expression keyframe sequence
-    void showSleepy(uint32_t nowMs);
-
-    // Start the dizzy expression keyframe sequence
-    void showDizzy(uint32_t nowMs);
-
-    // Keep the dizzy sequence looping until the caller resumes the base pose
-    void showDizzyLoop(uint32_t nowMs);
-
-    // Resume the persistent base expression after a looping reaction
-    void resumeBaseExpression(uint32_t nowMs);
-
-    // Browse forward or backward through all expression types
-    void showNext(uint32_t nowMs);
-    void showPrevious(uint32_t nowMs);
-
-    // Move the gaze toward a screen point while touch is held
+    void show(ExpressionId expression, uint32_t nowMs, bool autoReturn = true,
+              uint16_t firstTransitionMs = 0);
+    void play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
+              bool returnToBase = false, uint16_t firstTransitionMs = 0);
+    void next(uint32_t nowMs, uint16_t firstTransitionMs = 0);
+    void previous(uint32_t nowMs, uint16_t firstTransitionMs = 0);
+    bool showFromCommand(const String &command, uint32_t nowMs);
     void setTouchTarget(int16_t screenX, int16_t screenY);
-
-    // Return the gaze toward the center after touch release
     void releaseTouch();
-
-    // Set gaze from tilt and a short gyroscope lead during device rotation
+    void setSwipeOffset(float screenDeltaX, float screenDeltaY,
+                        int8_t previewDirection);
+    void releaseSwipe();
+    void commitSwipe(int8_t direction, uint32_t nowMs,
+                     uint16_t firstTransitionMs = 160);
     void setTiltTarget(float normalizedX, float normalizedY,
-                      float motionLeadX = 0.0f, float motionLeadY = 0.0f);
-
-    // Add short-lived face motion from normalized shake acceleration
+                       float motionLeadX = 0.0f, float motionLeadY = 0.0f);
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
+    void invalidate();
 
-    // Select the listening expression
-    void showListening(uint32_t nowMs);
+    ExpressionId activeExpression() const { return targetExpression_; }
+    ExpressionId baseExpression() const { return baseExpression_; }
+    const char *activeName() const;
+    bool ready() const { return ready_; }
 
-    // Select the thinking expression
-    void showThinking(uint32_t nowMs);
+  private:
+    struct DirtyRect {
+        DirtyRect() = default;
+        DirtyRect(int16_t rectX, int16_t rectY, int16_t rectWidth,
+                  int16_t rectHeight, bool isValid)
+            : x(rectX), y(rectY), width(rectWidth), height(rectHeight),
+              valid(isValid) {}
 
-private:
-    FacePose basePose_;  // Active pose before breathing and blinking
-    FacePose pose_;  // Geometry currently shown on the display
-    FacePose idlePose_;  // Default face geometry
-    FacePose activeBasePose_;  // Persistent pose used by temporary sequences
-    BaseExpression activeBaseExpression_;  // Currently selected base expression
-    FacePose transitionFromPose_;  // Starting pose for the active transition
-    FacePose transitionTargetPose_;  // Target pose for the active transition
-    uint32_t transitionStartedAtMs_;  // Start time of the active transition
-    uint32_t transitionDurationMs_;  // Duration of the active transition
-    bool transitionActive_;  // Whether an expression transition is in progress
-    Easing transitionEasing_;  // Curve used by the active transition
-    uint32_t nextBlinkAtMs_;  // Next blink deadline, in milliseconds
-    uint32_t blinkStartedAtMs_;  // Start time of the active blink
-    uint32_t lastFrameMs_;  // Time the previous frame was drawn
-    bool blinkActive_;  // True while the eyes are closing or opening
-    uint32_t metricsWindowStartedMs_;  // Start of the current metrics window
-    uint32_t scheduledFrameCount_;  // Updates counted in the current window
-    uint32_t drawCount_;  // Display draws completed during the current window
-    uint32_t totalRenderTimeUs_;  // Total display-write time in this window
-    uint32_t maximumRenderTimeUs_;  // Longest display-write time in the window
-    uint32_t lastDizzyPatternFrameMs_;  // Last animated spiral redraw time
-    Keyframe happyKeyframes_[3];  // Timed poses in the happy sequence
-    Keyframe surprisedKeyframes_[2];  // Poses for the surprised expression
-    Keyframe excitedKeyframes_[4];  // Poses for the excited reaction
-    Keyframe curiousKeyframes_[3];  // Poses for the curious reaction
-    Keyframe confusedKeyframes_[3];  // Poses for the confused reaction
-    Keyframe angryKeyframes_[3];  // Poses for the angry reaction
-    Keyframe sadKeyframes_[3];  // Poses for the sad reaction
-    Keyframe sleepyKeyframes_[2];  // Poses for the sleepy reaction
-    Keyframe dizzyKeyframes_[3];  // Poses for the dizzy reaction
-    Keyframe listeningKeyframes_[3];  // Poses in the persistent listening cycle
-    Keyframe thinkingKeyframes_[4];  // Poses in the persistent thinking cycle
-    const Keyframe* activeKeyframes_;  // Keyframes in the active sequence
-    uint8_t activeKeyframeCount_;  // Number of poses in the active sequence
-    uint8_t activeKeyframeIndex_;  // Index of the pose being played
-    uint32_t keyframeHoldUntilMs_;  // Deadline for the next keyframe
-    bool sequenceActive_;  // Whether a keyframe sequence is playing
-    PlaybackMode playbackMode_;  // End-of-sequence behavior
-    int8_t playbackDirection_;  // Direction through ping-pong keyframes
-    bool returnToBaseAfterSequence_;  // Return to base after the sequence
-    uint8_t browseIndex_;  // Current position in the expression browse order
-    float touchTargetX_;  // Horizontal gaze destination in display pixels
-    float touchTargetY_;  // Vertical gaze destination in display pixels
-    float touchOffsetX_;  // Current horizontal gaze offset
-    float touchOffsetY_;  // Current vertical gaze offset
-    float touchVelocityX_;  // Horizontal gaze spring velocity
-    float touchVelocityY_;  // Vertical gaze spring velocity
-    float tiltTargetX_;  // Horizontal gaze destination from device tilt
-    float tiltTargetY_;  // Vertical gaze destination from device tilt
-    float tiltLeadTargetX_;  // Temporary horizontal lead from rotation
-    float tiltLeadTargetY_;  // Temporary vertical lead from rotation
-    float shakeTargetX_;  // Horizontal face impulse from device movement
-    float shakeTargetY_;  // Vertical face impulse from device movement
-    float shakeOffsetX_;  // Current horizontal shake offset
-    float shakeOffsetY_;  // Current vertical shake offset
-    float shakeVelocityX_;  // Horizontal shake spring velocity
-    float shakeVelocityY_;  // Vertical shake spring velocity
-    float headYaw_;  // Current horizontal head turn in degrees
-    float headPitch_;  // Current vertical head tilt in degrees
-    float headRoll_;  // Current side-to-side head tilt in degrees
-    float headYawVelocity_;  // Horizontal head spring velocity
-    float headPitchVelocity_;  // Vertical head spring velocity
-    float headRollVelocity_;  // Roll spring velocity
-    bool touchActive_;  // Touch gaze takes priority over device tilt
+        int16_t x = 0;
+        int16_t y = 0;
+        int16_t width = 0;
+        int16_t height = 0;
+        bool valid = false;
+    };
 
-    // Render both eyes from the supplied pose
-    void drawFace(const FacePose& pose);
+    static const ExpressionSpec &spec(ExpressionId expression);
+    static Pose interpolate(const Pose &from, const Pose &to, float progress,
+                            Easing easing);
+    static EyePose interpolateEye(const EyePose &from, const EyePose &to,
+                                  float amount);
+    static float ease(Easing easing, float progress);
+    static DirtyRect mergeRects(const DirtyRect &first,
+                                const DirtyRect &second);
 
-    // Render the eye, lids, and brow from the center-based pose
-    void drawEye(const EyePose& eye);
+    ExpressionId adjacentExpression(int8_t direction) const;
+    void startKeyframe(uint8_t index, uint32_t nowMs,
+                       uint16_t transitionOverrideMs = 0);
+    void advanceTimeline(uint32_t nowMs);
+    void completePlayback(uint32_t nowMs);
+    void scheduleNextBlink(uint32_t nowMs, bool useInitialDelay);
+    void updateInteraction(uint32_t nowMs);
+    void render(uint32_t nowMs);
+    void drawEye(const EyePose &eye, float centerX, float centerY, float blink);
+    void drawDizzyEyePattern(const EyePose &eye, float centerX, float centerY,
+                             int8_t side, uint32_t nowMs);
+    void drawDizzyLightning(const EyePose &eye, float centerX, float centerY,
+                            int8_t side, uint32_t nowMs);
+    DirtyRect eyeBounds(const EyePose &eye, float centerX, float centerY,
+                        float blink) const;
+    void clearDirtyRect(const DirtyRect &rect);
+    float blinkScale(uint32_t nowMs);
+    void recordRenderMetrics(uint32_t nowMs, uint32_t renderStartedUs,
+                             uint32_t renderFinishedUs);
 
-    // Draw the moving dark spiral used by the dizzy expression
-    void drawDizzySpiral(const EyePose& eye, uint32_t nowMs, int8_t side);
-
-    // Erase previous eye pixels and the visible brow stroke before redrawing
-    void clearEye(const EyePose& eye);
-
-    // Set the transition target and timing for an expression change
-    void transitionTo(
-        const FacePose& targetPose,
-        uint32_t nowMs,
-        uint32_t durationMs,
-        Easing easing = Easing::Smooth);
-    // Play keyframes and optionally return to the base expression when finished
-    void playKeyframes(
-        const Keyframe* keyframes,
-        uint8_t keyframeCount,
-        uint32_t nowMs,
-        bool returnToBase,
-        PlaybackMode playbackMode = PlaybackMode::Once);
-
-    // Set the persistent expression and transition to its pose
-    void setBaseExpression(
-        BaseExpression expression,
-        const FacePose& targetPose,
-        uint32_t nowMs);
-
-    // Build and play the dizzy sequence once or continuously
-    void startDizzySequence(uint32_t nowMs, PlaybackMode playbackMode,
-                            bool returnToBase);
-
-    // Dispatch an expression from the shared browse order
-    void showExpressionAt(uint8_t index, uint32_t nowMs);
+    bool ready_ = false;
+    bool forceRender_ = true;
+    bool requiresFullClear_ = true;
+    Pose currentPose_{};
+    Pose fromPose_{};
+    Pose targetPose_{};
+    ExpressionId targetExpression_ = ExpressionId::Idle;
+    ExpressionId baseExpression_ = ExpressionId::Idle;
+    ExpressionId browseExpression_ = ExpressionId::Idle;
+    uint8_t activeKeyframeIndex_ = 0;
+    PlaybackMode activePlaybackMode_ = PlaybackMode::Loop;
+    int8_t playbackDirection_ = 1;
+    bool playbackComplete_ = false;
+    bool returnToBase_ = false;
+    uint32_t transitionStartedMs_ = 0;
+    uint32_t transitionDurationMs_ = 260;
+    Easing transitionEasing_ = Easing::Smooth;
+    uint32_t expressionStartedMs_ = 0;
+    uint32_t expressionEndsAtMs_ = 0;
+    uint32_t nextBlinkAtMs_ = 0;
+    uint32_t blinkStartedMs_ = 0;
+    bool touchActive_ = false;
+    float touchTargetX_ = 0.0f;
+    float touchTargetY_ = 0.0f;
+    float tiltTargetX_ = 0.0f;
+    float tiltTargetY_ = 0.0f;
+    float tiltLeadTargetX_ = 0.0f;
+    float tiltLeadTargetY_ = 0.0f;
+    float shakeTargetX_ = 0.0f;
+    float shakeTargetY_ = 0.0f;
+    float shakeOffsetX_ = 0.0f;
+    float shakeOffsetY_ = 0.0f;
+    float shakeVelocityX_ = 0.0f;
+    float shakeVelocityY_ = 0.0f;
+    float shakeIntensityTarget_ = 0.0f;
+    float shakeIntensity_ = 0.0f;
+    float interactionX_ = 0.0f;
+    float interactionY_ = 0.0f;
+    float interactionVelocityX_ = 0.0f;
+    float interactionVelocityY_ = 0.0f;
+    float headYaw_ = 0.0f;
+    float headPitch_ = 0.0f;
+    float headRoll_ = 0.0f;
+    float headYawVelocity_ = 0.0f;
+    float headPitchVelocity_ = 0.0f;
+    float headRollVelocity_ = 0.0f;
+    float attentionWeight_ = 1.0f;
+    bool swipeActive_ = false;
+    float swipeTargetX_ = 0.0f;
+    float swipeTargetY_ = 0.0f;
+    float swipeOffsetX_ = 0.0f;
+    float swipeOffsetY_ = 0.0f;
+    float swipeVelocityX_ = 0.0f;
+    float swipeVelocityY_ = 0.0f;
+    float swipePreviewAmount_ = 0.0f;
+    float swipePreviewTarget_ = 0.0f;
+    int8_t swipePreviewDirection_ = 0;
+    uint32_t lastInteractionUpdateMs_ = 0;
+    uint32_t nextFrameUs_ = 0;
+    uint32_t metricsStartedMs_ = 0;
+    uint32_t metricsFrameCount_ = 0;
+    uint32_t totalRenderTimeUs_ = 0;
+    uint32_t maximumRenderTimeUs_ = 0;
+    uint32_t totalFrameIntervalUs_ = 0;
+    uint32_t maximumFrameIntervalUs_ = 0;
+    uint32_t previousRenderStartedUs_ = 0;
+    DirtyRect previousLeftBounds_{};
+    DirtyRect previousRightBounds_{};
 };
