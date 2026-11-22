@@ -20,6 +20,12 @@ void setup() {
 void loop() {
     M5.update();
     const uint32_t nowMs = millis();
+    if (M5.BtnA.wasClicked()) {
+        mimoFace.showPrevious(nowMs);
+    }
+    if (M5.BtnB.wasClicked()) {
+        mimoFace.showNext(nowMs);
+    }
     // Ignore line endings and route one-letter commands to expressions
     while (Serial.available() > 0) {
         const char command = static_cast<char>(Serial.read());
