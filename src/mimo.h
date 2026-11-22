@@ -131,7 +131,8 @@ private:
         const Keyframe* keyframes,
         uint8_t keyframeCount,
         uint32_t nowMs,
-        bool returnToBase);
+        bool returnToBase,
+        PlaybackMode playbackMode = PlaybackMode::Once);
 
     // Set the persistent expression and transition to its pose
     void setBaseExpression(
