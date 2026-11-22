@@ -303,6 +303,8 @@ void MimoFace::begin() {
     touchVelocityY_ = 0.0f;
     tiltTargetX_ = 0.0f;
     tiltTargetY_ = 0.0f;
+    tiltLeadTargetX_ = 0.0f;
+    tiltLeadTargetY_ = 0.0f;
     shakeTargetX_ = 0.0f;
     shakeTargetY_ = 0.0f;
     shakeOffsetX_ = 0.0f;
@@ -757,7 +759,8 @@ void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
 
 void MimoFace::releaseTouch() { touchActive_ = false; }
 
-void MimoFace::setTiltTarget(float normalizedX, float normalizedY) {
+void MimoFace::setTiltTarget(float normalizedX, float normalizedY,
+                             float motionLeadX, float motionLeadY) {
     if (normalizedX < -1.0f)
         normalizedX = -1.0f;
     if (normalizedX > 1.0f)
@@ -768,6 +771,17 @@ void MimoFace::setTiltTarget(float normalizedX, float normalizedY) {
         normalizedY = 1.0f;
     tiltTargetX_ = normalizedX * M5.Display.width() * 0.075f;
     tiltTargetY_ = normalizedY * M5.Display.height() * 0.075f;
+    // Keep rotation lead small; the gaze spring naturally smooths gyro noise.
+    if (motionLeadX < -1.0f)
+        motionLeadX = -1.0f;
+    if (motionLeadX > 1.0f)
+        motionLeadX = 1.0f;
+    if (motionLeadY < -1.0f)
+        motionLeadY = -1.0f;
+    if (motionLeadY > 1.0f)
+        motionLeadY = 1.0f;
+    tiltLeadTargetX_ = motionLeadX * M5.Display.width() * 0.025f;
+    tiltLeadTargetY_ = motionLeadY * M5.Display.height() * 0.025f;
 }
 
 void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
@@ -1054,8 +1068,10 @@ void MimoFace::update(uint32_t nowMs) {
     constexpr float kInteractionStepSeconds = 0.016f;
     constexpr float kTouchStiffness = 180.0f;
     constexpr float kTouchDamping = 24.0f;
-    const float gazeTargetX = touchActive_ ? touchTargetX_ : tiltTargetX_;
-    const float gazeTargetY = touchActive_ ? touchTargetY_ : tiltTargetY_;
+    const float gazeTargetX =
+        touchActive_ ? touchTargetX_ : tiltTargetX_ + tiltLeadTargetX_;
+    const float gazeTargetY =
+        touchActive_ ? touchTargetY_ : tiltTargetY_ + tiltLeadTargetY_;
     touchVelocityX_ += ((gazeTargetX - touchOffsetX_) * kTouchStiffness -
                         touchVelocityX_ * kTouchDamping) *
                        kInteractionStepSeconds;
