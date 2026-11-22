@@ -79,56 +79,76 @@ namespace {
         // Smoothstep is the default easing curve
         return progress * progress * (3.0f - 2.0f * progress);
     }
-}
 
-// Linearly interpolate between two scalar values
-float mixValue(float from, float to, float amount) {
-    return from + (to - from) * amount;
-}
+    // Linearly interpolate between two scalar values
+    float mixValue(float from, float to, float amount) {
+        return from + (to - from) * amount;
+    }
 
-// Interpolate every geometric property of one eye
-EyePose interpolateEyePose(
-    const EyePose& from,
-    const EyePose& to,
-    float amount) {
-    return EyePose{
-        mixValue(from.centerX, to.centerX, amount),
-        mixValue(from.centerY, to.centerY, amount),
-        mixValue(from.width, to.width, amount),
-        mixValue(from.height, to.height, amount),
-        mixValue(from.radius, to.radius, amount),
-        mixValue(from.upperLid, to.upperLid, amount),
-        mixValue(from.upperLidTilt, to.upperLidTilt, amount),
-        mixValue(from.lowerLid, to.lowerLid, amount),
-        mixValue(from.browY, to.browY, amount),
-        mixValue(from.browTilt, to.browTilt, amount),
-        mixValue(from.browOpacity, to.browOpacity, amount),
-        mixValue(from.angle, to.angle, amount),
-    };
-}
+    // Interpolate every geometric property of one eye
+    EyePose interpolateEyePose(
+        const EyePose& from,
+        const EyePose& to,
+        float amount) {
+        return EyePose{
+            mixValue(from.centerX, to.centerX, amount),
+            mixValue(from.centerY, to.centerY, amount),
+            mixValue(from.width, to.width, amount),
+            mixValue(from.height, to.height, amount),
+            mixValue(from.radius, to.radius, amount),
+            mixValue(from.upperLid, to.upperLid, amount),
+            mixValue(from.upperLidTilt, to.upperLidTilt, amount),
+            mixValue(from.lowerLid, to.lowerLid, amount),
+            mixValue(from.browY, to.browY, amount),
+            mixValue(from.browTilt, to.browTilt, amount),
+            mixValue(from.browOpacity, to.browOpacity, amount),
+            mixValue(from.angle, to.angle, amount),
+        };
+    }
 
-// Build an intermediate face pose between the source and target poses
-FacePose interpolateFacePose(
-    const FacePose& from,
-    const FacePose& to,
-    float amount) {
-    return FacePose{
-        interpolateEyePose(from.leftEye, to.leftEye, amount),
-        interpolateEyePose(from.rightEye, to.rightEye, amount),
-    };
-}
+    // Build an intermediate face pose between the source and target poses
+    FacePose interpolateFacePose(
+        const FacePose& from,
+        const FacePose& to,
+        float amount) {
+        return FacePose{
+            interpolateEyePose(from.leftEye, to.leftEye, amount),
+            interpolateEyePose(from.rightEye, to.rightEye, amount),
+        };
+    }
 
-// Check whether drawing the eye would change any rasterized geometry
-bool eyeGeometryChanged(const EyePose& from, const EyePose& to) {
-    const int fromX = static_cast<int>(from.centerX - from.width / 2.0f);
-    const int toX = static_cast<int>(to.centerX - to.width / 2.0f);
-    const int fromY = static_cast<int>(from.centerY - from.height / 2.0f);
-    const int toY = static_cast<int>(to.centerY - to.height / 2.0f);
-    return fromX != toX ||
-           fromY != toY ||
-           static_cast<int>(from.width) != static_cast<int>(to.width) ||
-           static_cast<int>(from.height) != static_cast<int>(to.height) ||
-           static_cast<int>(from.radius) != static_cast<int>(to.radius);
+    // Limit a normalized fraction to the range used for lid coverage
+    float clampUnit(float value) {
+        if (value < 0.0f) {
+            return 0.0f;
+        } else if (value > 1.0f) {
+            return 1.0f;
+        }
+        return value;
+    }
+
+    // Convert lid closure to the number of eye rows covered on the display
+    int lidCoverPixels(float fraction, float eyeHeight) {
+        const int height = static_cast<int>(eyeHeight);
+        return static_cast<int>(clampUnit(fraction) * height);
+    }
+
+    // Check whether pixel rounding changes the eye shape or lid coverage
+    bool eyeGeometryChanged(const EyePose& from, const EyePose& to) {
+        const int fromX = static_cast<int>(from.centerX - from.width / 2.0f);
+        const int toX = static_cast<int>(to.centerX - to.width / 2.0f);
+        const int fromY = static_cast<int>(from.centerY - from.height / 2.0f);
+        const int toY = static_cast<int>(to.centerY - to.height / 2.0f);
+        return fromX != toX ||
+               fromY != toY ||
+               static_cast<int>(from.width) != static_cast<int>(to.width) ||
+               static_cast<int>(from.height) != static_cast<int>(to.height) ||
+               static_cast<int>(from.radius) != static_cast<int>(to.radius) ||
+               lidCoverPixels(from.upperLid, from.height) !=
+                   lidCoverPixels(to.upperLid, to.height) ||
+               lidCoverPixels(from.lowerLid, from.height) !=
+                   lidCoverPixels(to.lowerLid, to.height);
+    }
 }
 
 void MimoFace::begin() {
@@ -325,7 +345,7 @@ void MimoFace::drawFace(const FacePose& pose) {
     drawEye(pose.rightEye);
 }
 
-// Convert the center-based pose to the top-left rectangle used by M5Unified
+// Convert center-based geometry and render the eye with lid coverage
 void MimoFace::drawEye(const EyePose& eye) {
     const int x = static_cast<int>(eye.centerX - eye.width / 2.0f);
     const int y = static_cast<int>(eye.centerY - eye.height / 2.0f);
@@ -333,6 +353,16 @@ void MimoFace::drawEye(const EyePose& eye) {
     const int height = static_cast<int>(eye.height);
     const int radius = static_cast<int>(eye.radius);
     M5.Display.fillRoundRect(x, y, width, height, radius, TFT_WHITE);
+    // Render lid closure as black rectangular coverage over the eye
+    const int upperCover = lidCoverPixels(eye.upperLid, eye.height);
+    if (upperCover > 0) {
+        M5.Display.fillRect(x, y, width, upperCover, TFT_BLACK);
+    }
+    const int lowerCover = lidCoverPixels(eye.lowerLid, eye.height);
+    if (lowerCover > 0) {
+        M5.Display.fillRect(
+            x, y + height - lowerCover, width, lowerCover, TFT_BLACK);
+    }
 }
 
 void MimoFace::clearEye(const EyePose& eye) {
@@ -455,7 +485,7 @@ void MimoFace::update(uint32_t nowMs) {
             ? rightRadiusLimit
             : basePose_.rightEye.radius;
 
-    // Skip drawing unless pixel rounding changes the eye geometry
+    // Skip drawing unless pixel rounding changes the eye or its lid coverage
     const bool poseChanged =
         eyeGeometryChanged(pose_.leftEye, nextPose.leftEye) ||
         eyeGeometryChanged(pose_.rightEye, nextPose.rightEye);
