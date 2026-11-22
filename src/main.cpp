@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <M5IOE1.h>
 #include <M5Unified.h>
+#include <math.h>
 #include <mimo.h>
 
 // Keep one face instance so its pose can be reused by the application
@@ -16,6 +17,13 @@ constexpr uint8_t kIoeAddress = 0x4F;
 constexpr uint8_t kVibrationPwmRegister = 0x1B;
 constexpr uint32_t kImuUpdateIntervalMs = 20;
 constexpr uint16_t kImuCalibrationSamples = 30;
+constexpr uint32_t kShakeQuietDurationMs = 650;
+constexpr uint32_t kShakeSequenceTimeoutMs = 1500;
+constexpr uint32_t kShakeMaximumSwingGapMs = 480;
+constexpr uint32_t kShakeMinimumSwingGapMs = 90;
+constexpr float kStrongShakeAxisDelta = 0.32f;
+constexpr float kStrongShakeJerk = 0.50f;
+constexpr uint8_t kRequiredShakeSwings = 4;
 
 GestureAxis gestureAxis = GestureAxis::None;
 int touchStartX = 0;
@@ -30,6 +38,61 @@ float filteredAccelX = 0.0f;
 float filteredAccelY = 0.0f;
 float neutralAccelX = 0.0f;
 float neutralAccelY = 0.0f;
+float previousAccelX = 0.0f;
+float previousAccelY = 0.0f;
+float previousAccelZ = 0.0f;
+float shakeEnergy = 0.0f;
+bool shakeReactionActive = false;
+uint8_t shakeSwingCount = 0;
+int8_t previousShakeDirection = 0;
+uint32_t shakeSequenceStartedMs = 0;
+uint32_t lastStrongShakeMs = 0;
+uint32_t shakeQuietStartedMs = 0;
+
+void resetShakeSequence() {
+    shakeSwingCount = 0;
+    previousShakeDirection = 0;
+    shakeSequenceStartedMs = 0;
+    lastStrongShakeMs = 0;
+}
+
+void interruptShakeReaction() {
+    shakeReactionActive = false;
+    shakeQuietStartedMs = 0;
+    resetShakeSequence();
+}
+
+bool isExpressionCommand(char command) {
+    switch (command) {
+    case 'i':
+    case 'I':
+    case 'h':
+    case 'H':
+    case 's':
+    case 'S':
+    case 'e':
+    case 'E':
+    case 'c':
+    case 'C':
+    case 'u':
+    case 'U':
+    case 'a':
+    case 'A':
+    case 'd':
+    case 'D':
+    case 'w':
+    case 'W':
+    case 'z':
+    case 'Z':
+    case 'l':
+    case 'L':
+    case 't':
+    case 'T':
+        return true;
+    default:
+        return false;
+    }
+}
 
 void startVibration(uint8_t strength = 150, uint16_t durationMs = 45) {
     if (!vibrationReady)
@@ -68,13 +131,26 @@ void handleImu(uint32_t nowMs) {
     const auto imu = M5.Imu.getImuData();
     const float screenX = imu.accel.y;
     const float screenY = imu.accel.x;
+    const float screenZ = imu.accel.z;
     if (imuCalibrationCount == 0) {
         filteredAccelX = screenX;
         filteredAccelY = screenY;
+        previousAccelX = screenX;
+        previousAccelY = screenY;
+        previousAccelZ = screenZ;
     } else {
         filteredAccelX += (screenX - filteredAccelX) * 0.32f;
         filteredAccelY += (screenY - filteredAccelY) * 0.32f;
     }
+
+    const float deltaX = screenX - previousAccelX;
+    const float deltaY = screenY - previousAccelY;
+    const float deltaZ = screenZ - previousAccelZ;
+    previousAccelX = screenX;
+    previousAccelY = screenY;
+    previousAccelZ = screenZ;
+    const float jerk = fabsf(deltaX) + fabsf(deltaY) + fabsf(deltaZ);
+    shakeEnergy = shakeEnergy * 0.72f + jerk * 0.28f;
 
     if (imuCalibrationCount < kImuCalibrationSamples) {
         const float sampleCount = static_cast<float>(imuCalibrationCount + 1);
@@ -89,6 +165,80 @@ void handleImu(uint32_t nowMs) {
 
     mimoFace.setTiltTarget(-(filteredAccelX - neutralAccelX) / 0.28f,
                            -(filteredAccelY - neutralAccelY) / 0.28f);
+
+    // Convert the high-pass acceleration into a short, damped face recoil.
+    const float shakeIntensity =
+        shakeEnergy > 0.055f ? (shakeEnergy - 0.055f) / 0.48f : 0.0f;
+    float shakeX = -deltaX / 0.28f;
+    float shakeY = -deltaY / 0.28f;
+    if (shakeX < -1.0f)
+        shakeX = -1.0f;
+    if (shakeX > 1.0f)
+        shakeX = 1.0f;
+    if (shakeY < -1.0f)
+        shakeY = -1.0f;
+    if (shakeY > 1.0f)
+        shakeY = 1.0f;
+    mimoFace.setShakeTarget(shakeX, shakeY, shakeIntensity);
+
+    // Keep dizzy active during movement, then resume the base after a quiet
+    // interval. New user-selected expressions can interrupt this reaction.
+    if (shakeReactionActive) {
+        if (shakeIntensity > 0.10f) {
+            shakeQuietStartedMs = 0;
+        } else if (shakeQuietStartedMs == 0) {
+            shakeQuietStartedMs = nowMs;
+        } else if (nowMs - shakeQuietStartedMs >= kShakeQuietDurationMs) {
+            shakeReactionActive = false;
+            shakeQuietStartedMs = 0;
+            resetShakeSequence();
+            mimoFace.resumeBaseExpression(nowMs);
+            Serial.println("IMU settled; resumed base expression");
+        }
+        return;
+    }
+
+    if (shakeSwingCount > 0 &&
+        (nowMs - shakeSequenceStartedMs > kShakeSequenceTimeoutMs ||
+         nowMs - lastStrongShakeMs > kShakeMaximumSwingGapMs)) {
+        resetShakeSequence();
+    }
+
+    // Require alternating strong X-axis swings; one isolated bump is ignored.
+    const bool strongSwing =
+        jerk >= kStrongShakeJerk && fabsf(deltaX) >= kStrongShakeAxisDelta;
+    if (shakeSwingCount == 0) {
+        if (strongSwing) {
+            shakeSwingCount = 1;
+            previousShakeDirection = deltaX >= 0.0f ? 1 : -1;
+            shakeSequenceStartedMs = nowMs;
+            lastStrongShakeMs = nowMs;
+        }
+        return;
+    }
+
+    const int8_t direction = deltaX >= 0.0f ? 1 : -1;
+    const uint32_t swingGapMs = nowMs - lastStrongShakeMs;
+    if (strongSwing && direction != previousShakeDirection &&
+        swingGapMs >= kShakeMinimumSwingGapMs &&
+        swingGapMs <= kShakeMaximumSwingGapMs) {
+        ++shakeSwingCount;
+        previousShakeDirection = direction;
+        lastStrongShakeMs = nowMs;
+        Serial.printf("IMU shake swing %u/%u, gap=%lums\n",
+                      static_cast<unsigned>(shakeSwingCount),
+                      static_cast<unsigned>(kRequiredShakeSwings),
+                      static_cast<unsigned long>(swingGapMs));
+    }
+
+    if (shakeSwingCount >= kRequiredShakeSwings) {
+        shakeReactionActive = true;
+        shakeQuietStartedMs = 0;
+        resetShakeSequence();
+        mimoFace.showDizzyLoop(nowMs);
+        startVibration(190, 80);
+        Serial.println("IMU repeated horizontal shake; dizzy loop started");
+    }
 }
 
 void handleTouch(uint32_t nowMs) {
@@ -113,6 +263,7 @@ void handleTouch(uint32_t nowMs) {
             gestureCommitted = true;
             gestureAxis = GestureAxis::None;
             mimoFace.releaseTouch();
+            interruptShakeReaction();
             mimoFace.showAngry(nowMs);
             startVibration();
             return;
@@ -131,6 +282,7 @@ void handleTouch(uint32_t nowMs) {
             mimoFace.releaseTouch();
             if (!gestureCommitted && gestureAxis == GestureAxis::Horizontal &&
                 abs(deltaX) >= kGestureCommitPx) {
+                interruptShakeReaction();
                 deltaX < 0 ? mimoFace.showNext(nowMs)
                            : mimoFace.showPrevious(nowMs);
                 gestureCommitted = true;
@@ -138,6 +290,7 @@ void handleTouch(uint32_t nowMs) {
             } else if (!gestureCommitted &&
                        gestureAxis == GestureAxis::Vertical &&
                        abs(deltaY) >= kGestureCommitPx) {
+                interruptShakeReaction();
                 deltaY > 0 ? mimoFace.showSleepy(nowMs)
                            : mimoFace.showSurprised(nowMs);
                 gestureCommitted = true;
@@ -150,6 +303,7 @@ void handleTouch(uint32_t nowMs) {
         mimoFace.releaseTouch();
         if (!gestureCommitted && gestureAxis == GestureAxis::None &&
             touch.wasClicked()) {
+            interruptShakeReaction();
             if (touch.getClickCount() >= 2) {
                 mimoFace.showSurprised(nowMs);
             } else {
@@ -184,10 +338,12 @@ void loop() {
     const uint32_t nowMs = millis();
     updateVibration(nowMs);
     if (M5.BtnA.wasClicked()) {
+        interruptShakeReaction();
         mimoFace.showPrevious(nowMs);
         startVibration(125, 35);
     }
     if (M5.BtnB.wasClicked()) {
+        interruptShakeReaction();
         mimoFace.showNext(nowMs);
         startVibration(125, 35);
     }
@@ -200,6 +356,9 @@ void loop() {
             continue;
         }
         Serial.printf("[Mimo] received: %c\n", command);
+        if (isExpressionCommand(command)) {
+            interruptShakeReaction();
+        }
         if (command == 'i' || command == 'I') {
             mimoFace.showIdle(nowMs);
         } else if (command == 'h' || command == 'H') {
