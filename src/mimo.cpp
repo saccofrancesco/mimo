@@ -27,8 +27,6 @@ namespace {
         EyePose eye = source;
         eye.width *= widthScale;
         eye.height *= heightScale;
-        // Keep the brow's vertical offset proportional to the resized eye
-        eye.browY *= heightScale;
         eye.centerY += verticalOffset;
         const float halfWidth = eye.width / 2.0f;
         const float halfHeight = eye.height / 2.0f;
@@ -127,6 +125,39 @@ namespace {
         return value;
     }
 
+    // Endpoints and stroke width for a brow in display coordinates
+    struct BrowGeometry {
+        int x1;
+        int y1;
+        int x2;
+        int y2;
+        float thickness;
+    };
+
+    // Derive the brow line position, angle, and thickness from the eye pose
+    BrowGeometry makeBrowGeometry(const EyePose& eye) {
+        const float radians = eye.browTilt * kPi / 180.0f;
+        // Use 88% of the eye width for the brow line
+        const float halfLength = eye.width * 0.44f;
+        const float dx = cosf(radians) * halfLength;
+        const float dy = sinf(radians) * halfLength;
+        const float centerY = eye.centerY + eye.browY;
+        const float smallerDimension =
+            eye.width < eye.height ? eye.width : eye.height;
+        // Scale brow thickness with eye size and keep it at least two pixels
+        float thickness = smallerDimension * 0.04f;
+        if (thickness < 2.0f) {
+            thickness = 2.0f;
+        }
+        return BrowGeometry{
+            static_cast<int>(lroundf(eye.centerX - dx)),
+            static_cast<int>(lroundf(centerY - dy)),
+            static_cast<int>(lroundf(eye.centerX + dx)),
+            static_cast<int>(lroundf(centerY + dy)),
+            thickness,
+        };
+    }
+
     // Convert lid closure to the number of eye rows covered on the display
     int lidCoverPixels(float fraction, float eyeHeight) {
         const int height = static_cast<int>(eyeHeight);
@@ -144,7 +175,7 @@ namespace {
         return static_cast<int>(tilt * height * 0.34f);
     }
 
-    // Check for pixel changes in the eye shape, lid coverage, or lid tilt
+    // Detect eye, lid, or brow pose changes that require a redraw
     bool eyeGeometryChanged(const EyePose& from, const EyePose& to) {
         const int fromX = static_cast<int>(from.centerX - from.width / 2.0f);
         const int toX = static_cast<int>(to.centerX - to.width / 2.0f);
@@ -160,7 +191,12 @@ namespace {
                lidCoverPixels(from.lowerLid, from.height) !=
                    lidCoverPixels(to.lowerLid, to.height) ||
                lidTiltPixels(from.upperLidTilt, from.height) !=
-                   lidTiltPixels(to.upperLidTilt, to.height);
+                   lidTiltPixels(to.upperLidTilt, to.height) ||
+               from.centerX != to.centerX ||
+               from.centerY != to.centerY ||
+               from.browY != to.browY ||
+               from.browTilt != to.browTilt ||
+               from.browOpacity != to.browOpacity;
     }
 }
 
@@ -181,6 +217,7 @@ void MimoFace::begin() {
     const int leftX = centerX - eyeOffset - eyeWidth / 2;
     const int rightX = centerX + eyeOffset - eyeWidth / 2;
     const int topY = centerY - eyeHeight / 2;
+    // Place each default brow anchor above its eye by 64% of eye height
     pose_.leftEye = EyePose{
         leftX + eyeWidth / 2.0f,
         topY + eyeHeight / 2.0f,
@@ -190,7 +227,7 @@ void MimoFace::begin() {
         0.0f,
         0.0f,
         0.0f,
-        0.0f,
+        -eyeHeight * 0.64f,
         0.0f,
         0.0f,
         0.0f,
@@ -204,7 +241,7 @@ void MimoFace::begin() {
         0.0f,
         0.0f,
         0.0f,
-        0.0f,
+        -eyeHeight * 0.64f,
         0.0f,
         0.0f,
         0.0f,
@@ -355,6 +392,13 @@ void MimoFace::showThinking(uint32_t nowMs) {
     thinkingPose.rightEye.lowerLid = 0.12f;
     thinkingPose.leftEye.upperLidTilt = 0.45f;
     thinkingPose.rightEye.upperLidTilt = -0.45f;
+    // Raise and angle the brows inward, then reveal them for the thinking pose
+    thinkingPose.leftEye.browY = -105.0f;
+    thinkingPose.rightEye.browY = -105.0f;
+    thinkingPose.leftEye.browTilt = 15.0f;
+    thinkingPose.rightEye.browTilt = -15.0f;
+    thinkingPose.leftEye.browOpacity = 1.0f;
+    thinkingPose.rightEye.browOpacity = 1.0f;
     setBaseExpression(BaseExpression::Thinking, thinkingPose, nowMs);
 }
 
@@ -364,7 +408,7 @@ void MimoFace::drawFace(const FacePose& pose) {
     drawEye(pose.rightEye);
 }
 
-// Convert center-based geometry and render the eye with lid coverage
+// Convert center-based geometry, then render the eye, lids, and brow
 void MimoFace::drawEye(const EyePose& eye) {
     const int x = static_cast<int>(eye.centerX - eye.width / 2.0f);
     const int y = static_cast<int>(eye.centerY - eye.height / 2.0f);
@@ -406,6 +450,21 @@ void MimoFace::drawEye(const EyePose& eye) {
         M5.Display.fillRect(
             x, y + height - lowerCover, width, lowerCover, TFT_BLACK);
     }
+    // Draw the brow only when its clamped opacity is visible
+    const float browOpacity = clampUnit(eye.browOpacity);
+    if (browOpacity > 0.01f) {
+        const BrowGeometry brow = makeBrowGeometry(eye);
+        // Map opacity to a gray value, from dark gray to white
+        const uint8_t brightness = static_cast<uint8_t>(
+            160.0f + 95.0f * browOpacity);
+        const uint16_t browColor =
+            M5.Display.color565(brightness, brightness, brightness);
+        M5.Display.drawWideLine(
+            brow.x1, brow.y1,
+            brow.x2, brow.y2,
+            brow.thickness,
+            browColor);
+    }
 }
 
 void MimoFace::clearEye(const EyePose& eye) {
@@ -414,6 +473,21 @@ void MimoFace::clearEye(const EyePose& eye) {
     const int width = static_cast<int>(eye.width);
     const int height = static_cast<int>(eye.height);
     M5.Display.fillRect(x, y, width, height, TFT_BLACK);
+    if (clampUnit(eye.browOpacity) > 0.01f) {
+        const BrowGeometry brow = makeBrowGeometry(eye);
+        const int left = brow.x1 < brow.x2 ? brow.x1 : brow.x2;
+        const int right = brow.x1 > brow.x2 ? brow.x1 : brow.x2;
+        const int top = brow.y1 < brow.y2 ? brow.y1 : brow.y2;
+        const int bottom = brow.y1 > brow.y2 ? brow.y1 : brow.y2;
+        const int padding = static_cast<int>(ceilf(brow.thickness)) + 4;
+        // Clear the padded bounds of the previous brow stroke
+        M5.Display.fillRect(
+            left - padding,
+            top - padding,
+            right - left + 1 + 2 * padding,
+            bottom - top + 1 + 2 * padding,
+            TFT_BLACK);
+    }
 }
 
 void MimoFace::update(uint32_t nowMs) {
