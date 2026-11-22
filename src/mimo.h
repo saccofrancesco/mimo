@@ -71,6 +71,27 @@ public:
     // Start the surprised expression keyframe sequence
     void showSurprised(uint32_t nowMs);
 
+    // Start the excited expression keyframe sequence
+    void showExcited(uint32_t nowMs);
+
+    // Start the curious expression keyframe sequence
+    void showCurious(uint32_t nowMs);
+
+    // Start the confused expression keyframe sequence
+    void showConfused(uint32_t nowMs);
+
+    // Start the angry expression keyframe sequence
+    void showAngry(uint32_t nowMs);
+
+    // Start the sad expression keyframe sequence
+    void showSad(uint32_t nowMs);
+
+    // Start the sleepy expression keyframe sequence
+    void showSleepy(uint32_t nowMs);
+
+    // Start the dizzy expression keyframe sequence
+    void showDizzy(uint32_t nowMs);
+
     // Select the listening expression
     void showListening(uint32_t nowMs);
 
@@ -100,6 +121,13 @@ private:
     uint32_t maximumRenderTimeUs_;  // Longest display-write time in the window
     Keyframe happyKeyframes_[3];  // Timed poses in the happy sequence
     Keyframe surprisedKeyframes_[2];  // Poses for the surprised expression
+    Keyframe excitedKeyframes_[4];  // Poses for the excited reaction
+    Keyframe curiousKeyframes_[3];  // Poses for the curious reaction
+    Keyframe confusedKeyframes_[3];  // Poses for the confused reaction
+    Keyframe angryKeyframes_[3];  // Poses for the angry reaction
+    Keyframe sadKeyframes_[3];  // Poses for the sad reaction
+    Keyframe sleepyKeyframes_[2];  // Poses for the sleepy reaction
+    Keyframe dizzyKeyframes_[3];  // Poses for the dizzy reaction
     Keyframe listeningKeyframes_[3];  // Poses in the persistent listening cycle
     Keyframe thinkingKeyframes_[4];  // Poses in the persistent thinking cycle
     const Keyframe* activeKeyframes_;  // Keyframes in the active sequence
