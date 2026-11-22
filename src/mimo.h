@@ -102,6 +102,9 @@ public:
     // Return the gaze toward the center after touch release
     void releaseTouch();
 
+    // Set the gaze destination from normalized device tilt
+    void setTiltTarget(float normalizedX, float normalizedY);
+
     // Select the listening expression
     void showListening(uint32_t nowMs);
 
@@ -155,6 +158,9 @@ private:
     float touchOffsetY_;  // Current vertical gaze offset
     float touchVelocityX_;  // Horizontal gaze spring velocity
     float touchVelocityY_;  // Vertical gaze spring velocity
+    float tiltTargetX_;  // Horizontal gaze destination from device tilt
+    float tiltTargetY_;  // Vertical gaze destination from device tilt
+    bool touchActive_;  // Touch gaze takes priority over device tilt
 
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
