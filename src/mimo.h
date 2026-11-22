@@ -108,8 +108,9 @@ public:
     // Return the gaze toward the center after touch release
     void releaseTouch();
 
-    // Set the gaze destination from normalized device tilt
-    void setTiltTarget(float normalizedX, float normalizedY);
+    // Set gaze from tilt and a short gyroscope lead during device rotation
+    void setTiltTarget(float normalizedX, float normalizedY,
+                      float motionLeadX = 0.0f, float motionLeadY = 0.0f);
 
     // Add short-lived face motion from normalized shake acceleration
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
@@ -169,6 +170,8 @@ private:
     float touchVelocityY_;  // Vertical gaze spring velocity
     float tiltTargetX_;  // Horizontal gaze destination from device tilt
     float tiltTargetY_;  // Vertical gaze destination from device tilt
+    float tiltLeadTargetX_;  // Temporary horizontal lead from rotation
+    float tiltLeadTargetY_;  // Temporary vertical lead from rotation
     float shakeTargetX_;  // Horizontal face impulse from device movement
     float shakeTargetY_;  // Vertical face impulse from device movement
     float shakeOffsetX_;  // Current horizontal shake offset
