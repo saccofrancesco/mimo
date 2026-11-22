@@ -133,7 +133,18 @@ namespace {
         return static_cast<int>(clampUnit(fraction) * height);
     }
 
-    // Check whether pixel rounding changes the eye shape or lid coverage
+    // Clamp normalized tilt and scale it by eye height to get a pixel offset
+    int lidTiltPixels(float tilt, float eyeHeight) {
+        if (tilt < -1.0f) {
+            tilt = -1.0f;
+        } else if (tilt > 1.0f) {
+            tilt = 1.0f;
+        }
+        const int height = static_cast<int>(eyeHeight);
+        return static_cast<int>(tilt * height * 0.34f);
+    }
+
+    // Check for pixel changes in the eye shape, lid coverage, or lid tilt
     bool eyeGeometryChanged(const EyePose& from, const EyePose& to) {
         const int fromX = static_cast<int>(from.centerX - from.width / 2.0f);
         const int toX = static_cast<int>(to.centerX - to.width / 2.0f);
@@ -147,7 +158,9 @@ namespace {
                lidCoverPixels(from.upperLid, from.height) !=
                    lidCoverPixels(to.upperLid, to.height) ||
                lidCoverPixels(from.lowerLid, from.height) !=
-                   lidCoverPixels(to.lowerLid, to.height);
+                   lidCoverPixels(to.lowerLid, to.height) ||
+               lidTiltPixels(from.upperLidTilt, from.height) !=
+                   lidTiltPixels(to.upperLidTilt, to.height);
     }
 }
 
@@ -340,6 +353,8 @@ void MimoFace::showThinking(uint32_t nowMs) {
     thinkingPose.rightEye.upperLid = 0.30f;
     thinkingPose.leftEye.lowerLid = 0.12f;
     thinkingPose.rightEye.lowerLid = 0.12f;
+    thinkingPose.leftEye.upperLidTilt = 0.45f;
+    thinkingPose.rightEye.upperLidTilt = -0.45f;
     setBaseExpression(BaseExpression::Thinking, thinkingPose, nowMs);
 }
 
@@ -357,10 +372,34 @@ void MimoFace::drawEye(const EyePose& eye) {
     const int height = static_cast<int>(eye.height);
     const int radius = static_cast<int>(eye.radius);
     M5.Display.fillRoundRect(x, y, width, height, radius, TFT_WHITE);
-    // Render lid closure as black rectangular coverage over the eye
+    // Render lid closure and upper-lid tilt as black display coverage
     const int upperCover = lidCoverPixels(eye.upperLid, eye.height);
     if (upperCover > 0) {
         M5.Display.fillRect(x, y, width, upperCover, TFT_BLACK);
+    }
+    const int tilt = lidTiltPixels(eye.upperLidTilt, eye.height);
+    const int remainingHeight = height - upperCover;
+    int tiltHeight = tilt < 0 ? -tilt : tilt;
+    if (tiltHeight > remainingHeight) {
+        tiltHeight = remainingHeight;
+    }
+    if (width > 0 && remainingHeight > 0 && tiltHeight > 0) {
+        const int lidY = y + upperCover;
+        const int rightX = x + width - 1;
+        const int bottomY = lidY + tiltHeight - 1;
+        if (tilt > 0) {
+            M5.Display.fillTriangle(
+                x, lidY,
+                rightX, lidY,
+                rightX, bottomY,
+                TFT_BLACK);
+        } else {
+            M5.Display.fillTriangle(
+                x, lidY,
+                x, bottomY,
+                rightX, lidY,
+                TFT_BLACK);
+        }
     }
     const int lowerCover = lidCoverPixels(eye.lowerLid, eye.height);
     if (lowerCover > 0) {
