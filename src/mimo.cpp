@@ -295,6 +295,12 @@ void MimoFace::begin() {
     playbackDirection_ = 1;
     returnToBaseAfterSequence_ = false;
     browseIndex_ = 0;
+    touchTargetX_ = 0.0f;
+    touchTargetY_ = 0.0f;
+    touchOffsetX_ = 0.0f;
+    touchOffsetY_ = 0.0f;
+    touchVelocityX_ = 0.0f;
+    touchVelocityY_ = 0.0f;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
     lastFrameMs_ = millis();
@@ -699,6 +705,30 @@ void MimoFace::showPrevious(uint32_t nowMs) {
     showExpressionAt(static_cast<uint8_t>((browseIndex_ + 11) % 12), nowMs);
 }
 
+void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
+    const int centerX = M5.Display.width() / 2;
+    const int centerY = M5.Display.height() / 2;
+    const int halfWidth = centerX > 0 ? centerX : 1;
+    const int halfHeight = centerY > 0 ? centerY : 1;
+    float normalizedX = (screenX - centerX) / static_cast<float>(halfWidth);
+    float normalizedY = (screenY - centerY) / static_cast<float>(halfHeight);
+    if (normalizedX < -1.0f)
+        normalizedX = -1.0f;
+    if (normalizedX > 1.0f)
+        normalizedX = 1.0f;
+    if (normalizedY < -1.0f)
+        normalizedY = -1.0f;
+    if (normalizedY > 1.0f)
+        normalizedY = 1.0f;
+    touchTargetX_ = normalizedX * M5.Display.width() * 0.075f;
+    touchTargetY_ = normalizedY * M5.Display.height() * 0.075f;
+}
+
+void MimoFace::releaseTouch() {
+    touchTargetX_ = 0.0f;
+    touchTargetY_ = 0.0f;
+}
+
 void MimoFace::showExpressionAt(uint8_t index, uint32_t nowMs) {
     switch (index) {
     case 0:
@@ -971,6 +1001,23 @@ void MimoFace::update(uint32_t nowMs) {
     nextPose.rightEye.radius = rightRadiusLimit < basePose_.rightEye.radius
                                    ? rightRadiusLimit
                                    : basePose_.rightEye.radius;
+
+    // A damped spring lets the gaze follow touch and settle back smoothly.
+    constexpr float kInteractionStepSeconds = 0.016f;
+    constexpr float kTouchStiffness = 180.0f;
+    constexpr float kTouchDamping = 24.0f;
+    touchVelocityX_ += ((touchTargetX_ - touchOffsetX_) * kTouchStiffness -
+                        touchVelocityX_ * kTouchDamping) *
+                       kInteractionStepSeconds;
+    touchVelocityY_ += ((touchTargetY_ - touchOffsetY_) * kTouchStiffness -
+                        touchVelocityY_ * kTouchDamping) *
+                       kInteractionStepSeconds;
+    touchOffsetX_ += touchVelocityX_ * kInteractionStepSeconds;
+    touchOffsetY_ += touchVelocityY_ * kInteractionStepSeconds;
+    nextPose.leftEye.centerX += touchOffsetX_;
+    nextPose.rightEye.centerX += touchOffsetX_;
+    nextPose.leftEye.centerY += touchOffsetY_;
+    nextPose.rightEye.centerY += touchOffsetY_;
 
     // Skip drawing unless pixel rounding changes the eye or its lid coverage
     const bool poseChanged =
