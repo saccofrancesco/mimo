@@ -62,6 +62,9 @@ public:
     // Advance animations and collect metrics using uptime in milliseconds
     void update(uint32_t nowMs);
 
+    // Restore the current face after another screen has been displayed
+    void redraw();
+
     // Request the default idle expression
     void showIdle(uint32_t nowMs);
 
