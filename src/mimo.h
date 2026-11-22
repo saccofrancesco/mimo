@@ -58,9 +58,12 @@ private:
     uint32_t totalRenderTimeUs_;  // Total display-write time in this window
     uint32_t maximumRenderTimeUs_;  // Longest display-write time in the window
     Keyframe happyKeyframes_[3];  // Timed poses in the happy sequence
-    uint8_t activeHappyKeyframeIndex_;  // Index of the current happy pose
-    uint32_t keyframeHoldUntilMs_;  // Deadline for advancing to the next pose
-    bool happySequenceActive_;  // Whether the happy sequence is playing
+    const Keyframe* activeKeyframes_;  // Keyframes in the active sequence
+    uint8_t activeKeyframeCount_;  // Number of poses in the active sequence
+    uint8_t activeKeyframeIndex_;  // Index of the pose being played
+    uint32_t keyframeHoldUntilMs_;  // Deadline for the next keyframe
+    bool sequenceActive_;  // Whether a keyframe sequence is playing
+    bool returnToIdleAfterSequence_;  // Return to idle when the sequence ends
 
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
@@ -76,4 +79,10 @@ private:
         const FacePose& targetPose,
         uint32_t nowMs,
         uint32_t durationMs);
+    // Play keyframes and optionally return to idle when the sequence ends
+    void playKeyframes(
+        const Keyframe* keyframes,
+        uint8_t keyframeCount,
+        uint32_t nowMs,
+        bool returnToIdle);
 };
