@@ -406,6 +406,187 @@ void MimoFace::showSurprised(uint32_t nowMs) {
     playKeyframes(surprisedKeyframes_, 2, nowMs, true);
 }
 
+void MimoFace::showExcited(uint32_t nowMs) {
+    // Compress, spring open, then settle into a broad smile.
+    excitedKeyframes_[0] = Keyframe{
+        makeSquintPose(idlePose_, 0.96f, 0.34f, 10.0f),
+        100,
+        25,
+        Easing::Snappy,
+    };
+    excitedKeyframes_[1] = Keyframe{
+        makeSquintPose(idlePose_, 1.30f, 1.08f, -20.0f),
+        180,
+        180,
+        Easing::Spring,
+    };
+    excitedKeyframes_[2] = Keyframe{
+        makeSquintPose(idlePose_, 1.15f, 0.92f, -8.0f),
+        150,
+        100,
+        Easing::Spring,
+    };
+    excitedKeyframes_[3] = Keyframe{
+        makeSquintPose(idlePose_, 1.72f, 0.25f, -4.0f),
+        190,
+        650,
+        Easing::Spring,
+    };
+    playKeyframes(excitedKeyframes_, 4, nowMs, true);
+}
+
+void MimoFace::showCurious(uint32_t nowMs) {
+    FacePose curious = idlePose_;
+    curious.leftEye = makeSquintEye(idlePose_.leftEye, 1.18f, 1.12f, -8.0f);
+    curious.rightEye = makeSquintEye(idlePose_.rightEye, 0.88f, 0.84f, 2.0f);
+    curious.leftEye.browY = -idlePose_.leftEye.height * 0.64f;
+    curious.rightEye.browY = -idlePose_.rightEye.height * 0.64f;
+    curious.leftEye.browTilt = -12.0f;
+    curious.rightEye.browTilt = 8.0f;
+    curious.leftEye.browOpacity = 0.8f;
+    curious.rightEye.browOpacity = 0.55f;
+    curiousKeyframes_[0] = Keyframe{
+        makeSquintPose(idlePose_, 1.0f, 0.92f, -4.0f),
+        120,
+        40,
+        Easing::Snappy,
+    };
+    curiousKeyframes_[1] = Keyframe{curious, 240, 850, Easing::Spring};
+    FacePose settle = curious;
+    settle.leftEye.width = idlePose_.leftEye.width * 1.12f;
+    settle.rightEye.width = idlePose_.rightEye.width * 0.92f;
+    curiousKeyframes_[2] = Keyframe{settle, 260, 520, Easing::Smooth};
+    playKeyframes(curiousKeyframes_, 3, nowMs, true);
+}
+
+void MimoFace::showConfused(uint32_t nowMs) {
+    FacePose first = idlePose_;
+    first.leftEye = makeSquintEye(idlePose_.leftEye, 1.16f, 0.94f, -4.0f);
+    first.rightEye = makeSquintEye(idlePose_.rightEye, 0.86f, 0.82f, 2.0f);
+    first.leftEye.angle = 8.0f;
+    first.rightEye.angle = -6.0f;
+    FacePose second = first;
+    second.leftEye = makeSquintEye(idlePose_.leftEye, 0.86f, 0.82f, 2.0f);
+    second.rightEye = makeSquintEye(idlePose_.rightEye, 1.16f, 0.94f, -4.0f);
+    second.leftEye.angle = 6.0f;
+    second.rightEye.angle = -8.0f;
+    FacePose finalPose = idlePose_;
+    finalPose.leftEye.upperLid = 0.20f;
+    finalPose.rightEye.upperLid = 0.20f;
+    finalPose.leftEye.upperLidTilt = -0.30f;
+    finalPose.rightEye.upperLidTilt = 0.30f;
+    finalPose.leftEye.browY = -idlePose_.leftEye.height * 0.64f;
+    finalPose.rightEye.browY = -idlePose_.rightEye.height * 0.64f;
+    finalPose.leftEye.browTilt = 12.0f;
+    finalPose.rightEye.browTilt = -12.0f;
+    finalPose.leftEye.browOpacity = 0.8f;
+    finalPose.rightEye.browOpacity = 0.8f;
+    confusedKeyframes_[0] = Keyframe{first, 170, 280, Easing::Snappy};
+    confusedKeyframes_[1] = Keyframe{second, 280, 400, Easing::Spring};
+    confusedKeyframes_[2] = Keyframe{finalPose, 260, 700, Easing::Smooth};
+    playKeyframes(confusedKeyframes_, 3, nowMs, true);
+}
+
+void MimoFace::showAngry(uint32_t nowMs) {
+    FacePose angry = idlePose_;
+    const auto shapeAngryEye = [](EyePose &eye, float tilt) {
+        eye.width *= 1.22f;
+        eye.height *= 0.74f;
+        eye.radius = eye.height / 2.0f;
+        eye.upperLid = 0.20f;
+        eye.upperLidTilt = tilt;
+        eye.browY = -eye.height * 0.72f;
+        eye.browTilt = tilt > 0.0f ? 20.0f : -20.0f;
+        eye.browOpacity = 1.0f;
+    };
+    shapeAngryEye(angry.leftEye, 0.52f);
+    shapeAngryEye(angry.rightEye, -0.52f);
+    angryKeyframes_[0] = Keyframe{
+        makeSquintPose(idlePose_, 0.98f, 0.82f, 4.0f),
+        150,
+        70,
+        Easing::Snappy,
+    };
+    angryKeyframes_[1] = Keyframe{angry, 240, 1000, Easing::Spring};
+    FacePose release = angry;
+    release.leftEye.upperLid = 0.12f;
+    release.rightEye.upperLid = 0.12f;
+    release.leftEye.browOpacity = 0.78f;
+    release.rightEye.browOpacity = 0.78f;
+    angryKeyframes_[2] = Keyframe{release, 190, 300, Easing::Smooth};
+    playKeyframes(angryKeyframes_, 3, nowMs, true);
+}
+
+void MimoFace::showSad(uint32_t nowMs) {
+    FacePose first = idlePose_;
+    first.leftEye.upperLid = 0.12f;
+    first.rightEye.upperLid = 0.12f;
+    first.leftEye.upperLidTilt = -0.20f;
+    first.rightEye.upperLidTilt = 0.20f;
+    first.leftEye.browY = -idlePose_.leftEye.height * 0.64f;
+    first.rightEye.browY = -idlePose_.rightEye.height * 0.64f;
+    first.leftEye.browTilt = -12.0f;
+    first.rightEye.browTilt = 12.0f;
+    first.leftEye.browOpacity = 0.55f;
+    first.rightEye.browOpacity = 0.55f;
+    FacePose droop = first;
+    droop.leftEye.height *= 0.78f;
+    droop.rightEye.height *= 0.78f;
+    droop.leftEye.centerY += 12.0f;
+    droop.rightEye.centerY += 12.0f;
+    droop.leftEye.upperLid = 0.32f;
+    droop.rightEye.upperLid = 0.32f;
+    droop.leftEye.browTilt = -18.0f;
+    droop.rightEye.browTilt = 18.0f;
+    droop.leftEye.browOpacity = 0.9f;
+    droop.rightEye.browOpacity = 0.9f;
+    sadKeyframes_[0] = Keyframe{first, 280, 250, Easing::Smooth};
+    sadKeyframes_[1] = Keyframe{droop, 430, 1200, Easing::Smooth};
+    sadKeyframes_[2] = Keyframe{
+        makeSquintPose(droop, 1.02f, 0.72f, 5.0f),
+        360,
+        700,
+        Easing::Smooth,
+    };
+    playKeyframes(sadKeyframes_, 3, nowMs, true);
+}
+
+void MimoFace::showSleepy(uint32_t nowMs) {
+    FacePose heavyLids = idlePose_;
+    heavyLids.leftEye.upperLid = 0.36f;
+    heavyLids.rightEye.upperLid = 0.36f;
+    heavyLids.leftEye.browY = -idlePose_.leftEye.height * 0.64f;
+    heavyLids.rightEye.browY = -idlePose_.rightEye.height * 0.64f;
+    FacePose nearlyClosed = heavyLids;
+    nearlyClosed.leftEye.height *= 0.42f;
+    nearlyClosed.rightEye.height *= 0.42f;
+    nearlyClosed.leftEye.centerY += 24.0f;
+    nearlyClosed.rightEye.centerY += 24.0f;
+    nearlyClosed.leftEye.upperLid = 0.72f;
+    nearlyClosed.rightEye.upperLid = 0.72f;
+    sleepyKeyframes_[0] = Keyframe{heavyLids, 320, 380, Easing::Smooth};
+    sleepyKeyframes_[1] = Keyframe{nearlyClosed, 520, 1300, Easing::Smooth};
+    playKeyframes(sleepyKeyframes_, 2, nowMs, true);
+}
+
+void MimoFace::showDizzy(uint32_t nowMs) {
+    FacePose first = makeSquintPose(idlePose_, 1.55f, 1.55f, -3.0f);
+    first.leftEye.radius = first.leftEye.width / 2.0f;
+    first.rightEye.radius = first.rightEye.width / 2.0f;
+    FacePose second = first;
+    second.leftEye.centerY += 12.0f;
+    second.rightEye.centerY -= 12.0f;
+    second.leftEye.width *= 0.92f;
+    second.rightEye.width *= 1.08f;
+    FacePose settle = first;
+    settle.leftEye.centerY -= 6.0f;
+    settle.rightEye.centerY += 6.0f;
+    dizzyKeyframes_[0] = Keyframe{first, 180, 150, Easing::Spring};
+    dizzyKeyframes_[1] = Keyframe{second, 210, 150, Easing::Spring};
+    dizzyKeyframes_[2] = Keyframe{settle, 210, 360, Easing::Spring};
+    playKeyframes(dizzyKeyframes_, 3, nowMs, true);
+}
+
 void MimoFace::showListening(uint32_t nowMs) {
     // Alternate between attentive and slightly asymmetric listening poses.
     listeningKeyframes_[0].pose =
