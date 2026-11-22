@@ -103,10 +103,10 @@ private:
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
 
-    // Render one eye from its geometry, lid pose, and brow pose
+    // Render the eye, lids, and brow from the center-based pose
     void drawEye(const EyePose& eye);
 
-    // Erase the eye rectangle and visible brow stroke before redrawing
+    // Erase previous eye pixels and the visible brow stroke before redrawing
     void clearEye(const EyePose& eye);
 
     // Set the transition target and timing for an expression change
