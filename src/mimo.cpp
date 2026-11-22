@@ -294,6 +294,7 @@ void MimoFace::begin() {
     playbackMode_ = PlaybackMode::Once;
     playbackDirection_ = 1;
     returnToBaseAfterSequence_ = false;
+    browseIndex_ = 0;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
     lastFrameMs_ = millis();
@@ -362,11 +363,13 @@ void MimoFace::playKeyframes(const Keyframe *keyframes, uint8_t keyframeCount,
 
 // Request a transition back to the default face pose
 void MimoFace::showIdle(uint32_t nowMs) {
+    browseIndex_ = 0;
     setBaseExpression(BaseExpression::Idle, idlePose_, nowMs);
 }
 
 // Build the happy keyframes from the idle pose
 void MimoFace::showHappy(uint32_t nowMs) {
+    browseIndex_ = 3;
     // Build the timed poses that make up the happy expression sequence
     happyKeyframes_[0] = Keyframe{
         makeSquintPose(idlePose_, 1.16f, 0.79f, 4.0f),
@@ -390,6 +393,7 @@ void MimoFace::showHappy(uint32_t nowMs) {
 }
 
 void MimoFace::showSurprised(uint32_t nowMs) {
+    browseIndex_ = 8;
     // Build surprised keyframes from idle geometry and start the sequence
     surprisedKeyframes_[0] = Keyframe{
         makeSquintPose(idlePose_, 0.95f, 0.78f, 4.0f),
@@ -407,6 +411,7 @@ void MimoFace::showSurprised(uint32_t nowMs) {
 }
 
 void MimoFace::showExcited(uint32_t nowMs) {
+    browseIndex_ = 4;
     // Compress, spring open, then settle into a broad smile.
     excitedKeyframes_[0] = Keyframe{
         makeSquintPose(idlePose_, 0.96f, 0.34f, 10.0f),
@@ -436,6 +441,7 @@ void MimoFace::showExcited(uint32_t nowMs) {
 }
 
 void MimoFace::showCurious(uint32_t nowMs) {
+    browseIndex_ = 5;
     FacePose curious = idlePose_;
     curious.leftEye = makeSquintEye(idlePose_.leftEye, 1.18f, 1.12f, -8.0f);
     curious.rightEye = makeSquintEye(idlePose_.rightEye, 0.88f, 0.84f, 2.0f);
@@ -460,6 +466,7 @@ void MimoFace::showCurious(uint32_t nowMs) {
 }
 
 void MimoFace::showConfused(uint32_t nowMs) {
+    browseIndex_ = 6;
     FacePose first = idlePose_;
     first.leftEye = makeSquintEye(idlePose_.leftEye, 1.16f, 0.94f, -4.0f);
     first.rightEye = makeSquintEye(idlePose_.rightEye, 0.86f, 0.82f, 2.0f);
@@ -488,6 +495,7 @@ void MimoFace::showConfused(uint32_t nowMs) {
 }
 
 void MimoFace::showAngry(uint32_t nowMs) {
+    browseIndex_ = 7;
     FacePose angry = idlePose_;
     const auto shapeAngryEye = [](EyePose &eye, float tilt) {
         eye.width *= 1.22f;
@@ -518,6 +526,7 @@ void MimoFace::showAngry(uint32_t nowMs) {
 }
 
 void MimoFace::showSad(uint32_t nowMs) {
+    browseIndex_ = 9;
     FacePose first = idlePose_;
     first.leftEye.upperLid = 0.12f;
     first.rightEye.upperLid = 0.12f;
@@ -552,6 +561,7 @@ void MimoFace::showSad(uint32_t nowMs) {
 }
 
 void MimoFace::showSleepy(uint32_t nowMs) {
+    browseIndex_ = 10;
     FacePose heavyLids = idlePose_;
     heavyLids.leftEye.upperLid = 0.36f;
     heavyLids.rightEye.upperLid = 0.36f;
@@ -570,6 +580,7 @@ void MimoFace::showSleepy(uint32_t nowMs) {
 }
 
 void MimoFace::showDizzy(uint32_t nowMs) {
+    browseIndex_ = 11;
     FacePose first = makeSquintPose(idlePose_, 1.55f, 1.55f, -3.0f);
     first.leftEye.radius = first.leftEye.width / 2.0f;
     first.rightEye.radius = first.rightEye.width / 2.0f;
@@ -588,6 +599,7 @@ void MimoFace::showDizzy(uint32_t nowMs) {
 }
 
 void MimoFace::showListening(uint32_t nowMs) {
+    browseIndex_ = 1;
     // Alternate between attentive and slightly asymmetric listening poses.
     listeningKeyframes_[0].pose =
         makeSquintPose(idlePose_, 1.04f, 1.03f, -3.0f);
@@ -621,6 +633,7 @@ void MimoFace::showListening(uint32_t nowMs) {
 }
 
 void MimoFace::showThinking(uint32_t nowMs) {
+    browseIndex_ = 2;
     // Build each thinking pose from the canonical open-eye geometry.
     const auto makeThinkingPose = [this](float leftWidth, float leftHeight,
                                          float leftOffset, float rightWidth,
@@ -676,6 +689,58 @@ void MimoFace::showThinking(uint32_t nowMs) {
     setBaseExpression(BaseExpression::Thinking, thinkingKeyframes_[0].pose,
                       nowMs);
     playKeyframes(thinkingKeyframes_, 4, nowMs, false, PlaybackMode::Loop);
+}
+
+void MimoFace::showNext(uint32_t nowMs) {
+    showExpressionAt(static_cast<uint8_t>((browseIndex_ + 1) % 12), nowMs);
+}
+
+void MimoFace::showPrevious(uint32_t nowMs) {
+    showExpressionAt(static_cast<uint8_t>((browseIndex_ + 11) % 12), nowMs);
+}
+
+void MimoFace::showExpressionAt(uint8_t index, uint32_t nowMs) {
+    switch (index) {
+    case 0:
+        showIdle(nowMs);
+        break;
+    case 1:
+        showListening(nowMs);
+        break;
+    case 2:
+        showThinking(nowMs);
+        break;
+    case 3:
+        showHappy(nowMs);
+        break;
+    case 4:
+        showExcited(nowMs);
+        break;
+    case 5:
+        showCurious(nowMs);
+        break;
+    case 6:
+        showConfused(nowMs);
+        break;
+    case 7:
+        showAngry(nowMs);
+        break;
+    case 8:
+        showSurprised(nowMs);
+        break;
+    case 9:
+        showSad(nowMs);
+        break;
+    case 10:
+        showSleepy(nowMs);
+        break;
+    case 11:
+        showDizzy(nowMs);
+        break;
+    default:
+        showIdle(nowMs);
+        break;
+    }
 }
 
 // Draw both eyes using the supplied face pose
