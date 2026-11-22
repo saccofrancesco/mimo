@@ -31,6 +31,13 @@ enum class Easing : uint8_t {
     Spring,  // Damped overshoot before settling at the target
 };
 
+// Controls how the player continues after its final keyframe.
+enum class PlaybackMode : uint8_t {
+    Once,
+    Loop,
+    PingPong,
+};
+
 // One face pose and its timing within an expression sequence
 struct Keyframe {
     FacePose pose;  // Pose to reach for this keyframe
@@ -93,11 +100,15 @@ private:
     uint32_t maximumRenderTimeUs_;  // Longest display-write time in the window
     Keyframe happyKeyframes_[3];  // Timed poses in the happy sequence
     Keyframe surprisedKeyframes_[2];  // Poses for the surprised expression
+    Keyframe listeningKeyframes_[3];  // Poses in the persistent listening cycle
+    Keyframe thinkingKeyframes_[4];  // Poses in the persistent thinking cycle
     const Keyframe* activeKeyframes_;  // Keyframes in the active sequence
     uint8_t activeKeyframeCount_;  // Number of poses in the active sequence
     uint8_t activeKeyframeIndex_;  // Index of the pose being played
     uint32_t keyframeHoldUntilMs_;  // Deadline for the next keyframe
     bool sequenceActive_;  // Whether a keyframe sequence is playing
+    PlaybackMode playbackMode_;  // End-of-sequence behavior
+    int8_t playbackDirection_;  // Direction through ping-pong keyframes
     bool returnToBaseAfterSequence_;  // Return to base after the sequence
 
     // Render both eyes from the supplied pose
