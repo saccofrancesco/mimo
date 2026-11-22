@@ -17,6 +17,7 @@ constexpr uint8_t kIoeAddress = 0x4F;
 constexpr uint8_t kVibrationPwmRegister = 0x1B;
 constexpr uint32_t kImuUpdateIntervalMs = 20;
 constexpr uint16_t kImuCalibrationSamples = 30;
+constexpr float kGyroLeadReferenceDps = 180.0f;
 constexpr uint32_t kShakeQuietDurationMs = 650;
 constexpr uint32_t kShakeSequenceTimeoutMs = 1500;
 constexpr uint32_t kShakeMaximumSwingGapMs = 480;
@@ -129,9 +130,12 @@ void handleImu(uint32_t nowMs) {
         return;
 
     const auto imu = M5.Imu.getImuData();
+    // Map both sensor vectors into screen coordinates before using them.
     const float screenX = imu.accel.y;
     const float screenY = imu.accel.x;
     const float screenZ = imu.accel.z;
+    const float screenGyroX = imu.gyro.y;
+    const float screenGyroY = imu.gyro.x;
     if (imuCalibrationCount == 0) {
         filteredAccelX = screenX;
         filteredAccelY = screenY;
@@ -164,7 +168,9 @@ void handleImu(uint32_t nowMs) {
     }
 
     mimoFace.setTiltTarget(-(filteredAccelX - neutralAccelX) / 0.28f,
-                           -(filteredAccelY - neutralAccelY) / 0.28f);
+                           -(filteredAccelY - neutralAccelY) / 0.28f,
+                           -screenGyroY / kGyroLeadReferenceDps,
+                           screenGyroX / kGyroLeadReferenceDps);
 
     // Convert the high-pass acceleration into a short, damped face recoil.
     const float shakeIntensity =
