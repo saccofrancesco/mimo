@@ -96,6 +96,42 @@ FacePose interpolateFacePose(const FacePose &from, const FacePose &to,
     };
 }
 
+// Apply a lightweight perspective transform while keeping the head invisible
+void projectFaceOnHead(FacePose &pose, float centerX, float centerY,
+                       float screenHeight, float yawDegrees, float pitchDegrees,
+                       float rollDegrees) {
+    const float yawRadians = yawDegrees * kPi / 180.0f;
+    const float pitchRadians = pitchDegrees * kPi / 180.0f;
+    const float rollRadians = rollDegrees * kPi / 180.0f;
+    const float yawScale = cosf(yawRadians);
+    const float pitchScale = cosf(pitchRadians);
+    const float rollCosine = cosf(rollRadians);
+    const float rollSine = sinf(rollRadians);
+    const float nearSideScale = sinf(yawRadians) * 0.11f;
+    const float pitchShift = sinf(pitchRadians) * screenHeight * 0.055f;
+    const float pitchEyeScale = 1.0f - fabsf(sinf(pitchRadians)) * 0.06f;
+
+    const auto projectEye = [&](EyePose &eye, float side) {
+        const float relativeX = eye.centerX - centerX;
+        const float relativeY = eye.centerY - centerY;
+        const float rolledX = relativeX * rollCosine - relativeY * rollSine;
+        const float rolledY = relativeX * rollSine + relativeY * rollCosine;
+        const float perspectiveScale = 1.0f + side * nearSideScale;
+
+        eye.centerX = centerX + rolledX * yawScale;
+        eye.centerY = centerY + rolledY * pitchScale + pitchShift;
+        eye.width *= perspectiveScale;
+        eye.height *= perspectiveScale * pitchEyeScale;
+        eye.radius *= perspectiveScale;
+        eye.browY *= perspectiveScale;
+        eye.browTilt += rollDegrees;
+        eye.angle += rollDegrees;
+    };
+
+    projectEye(pose.leftEye, -1.0f);
+    projectEye(pose.rightEye, 1.0f);
+}
+
 // Limit a normalized fraction to the range used for lid coverage
 float clampUnit(float value) {
     if (value < 0.0f) {
@@ -311,6 +347,12 @@ void MimoFace::begin() {
     shakeOffsetY_ = 0.0f;
     shakeVelocityX_ = 0.0f;
     shakeVelocityY_ = 0.0f;
+    headYaw_ = 0.0f;
+    headPitch_ = 0.0f;
+    headRoll_ = 0.0f;
+    headYawVelocity_ = 0.0f;
+    headPitchVelocity_ = 0.0f;
+    headRollVelocity_ = 0.0f;
     touchActive_ = false;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
@@ -1081,6 +1123,47 @@ void MimoFace::update(uint32_t nowMs) {
     touchOffsetX_ += touchVelocityX_ * kInteractionStepSeconds;
     touchOffsetY_ += touchVelocityY_ * kInteractionStepSeconds;
 
+    // Let the invisible head follow gaze more slowly than the eyes.
+    const float gazeRangeX = M5.Display.width() * 0.075f;
+    const float gazeRangeY = M5.Display.height() * 0.075f;
+    float normalizedHeadX = gazeRangeX > 0.0f ? gazeTargetX / gazeRangeX : 0.0f;
+    float normalizedHeadY = gazeRangeY > 0.0f ? gazeTargetY / gazeRangeY : 0.0f;
+    if (normalizedHeadX < -1.0f)
+        normalizedHeadX = -1.0f;
+    if (normalizedHeadX > 1.0f)
+        normalizedHeadX = 1.0f;
+    if (normalizedHeadY < -1.0f)
+        normalizedHeadY = -1.0f;
+    if (normalizedHeadY > 1.0f)
+        normalizedHeadY = 1.0f;
+    const float targetYaw = normalizedHeadX * (touchActive_ ? 32.0f : 24.0f);
+    const float targetPitch = normalizedHeadY * (touchActive_ ? 23.0f : 16.0f);
+    const float targetRoll = -normalizedHeadX * (touchActive_ ? 8.0f : 5.0f);
+    const float headStiffness = touchActive_ ? 48.0f : 20.0f;
+    const float headDamping = touchActive_ ? 11.5f : 8.0f;
+    const auto updateHeadAxis = [&](float target, float &angle,
+                                    float &velocity) {
+        velocity +=
+            ((target - angle) * headStiffness - velocity * headDamping) *
+            kInteractionStepSeconds;
+        angle += velocity * kInteractionStepSeconds;
+    };
+    updateHeadAxis(targetYaw, headYaw_, headYawVelocity_);
+    updateHeadAxis(targetPitch, headPitch_, headPitchVelocity_);
+    updateHeadAxis(targetRoll, headRoll_, headRollVelocity_);
+    if (headYaw_ < -34.0f)
+        headYaw_ = -34.0f;
+    if (headYaw_ > 34.0f)
+        headYaw_ = 34.0f;
+    if (headPitch_ < -25.0f)
+        headPitch_ = -25.0f;
+    if (headPitch_ > 25.0f)
+        headPitch_ = 25.0f;
+    if (headRoll_ < -10.0f)
+        headRoll_ = -10.0f;
+    if (headRoll_ > 10.0f)
+        headRoll_ = 10.0f;
+
     // A quicker spring turns sudden device movement into a brief face recoil.
     constexpr float kShakeStiffness = 235.0f;
     constexpr float kShakeDamping = 18.0f;
@@ -1095,6 +1178,9 @@ void MimoFace::update(uint32_t nowMs) {
 
     const float gazeOffsetX = touchOffsetX_ + shakeOffsetX_;
     const float gazeOffsetY = touchOffsetY_ + shakeOffsetY_;
+    projectFaceOnHead(nextPose, M5.Display.width() / 2.0f,
+                      M5.Display.height() / 2.0f, M5.Display.height(), headYaw_,
+                      headPitch_, headRoll_);
     nextPose.leftEye.centerX += gazeOffsetX;
     nextPose.rightEye.centerX += gazeOffsetX;
     nextPose.leftEye.centerY += gazeOffsetY;
