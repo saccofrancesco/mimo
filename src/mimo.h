@@ -17,7 +17,14 @@ struct FacePose {
     EyePose rightEye;
 };
 
-// Renders Mimo's breathing and blink animations and tracks display performance
+// One face pose and its timing within an expression sequence
+struct Keyframe {
+    FacePose pose;  // Pose to reach for this keyframe
+    uint32_t transitionMs;  // Time to transition to this pose, in milliseconds
+    uint32_t holdMs;  // Time to hold this pose, in milliseconds
+};
+
+// Animates Mimo's face expressions and reports display performance
 class MimoFace {
 public:
     // Draw the initial pose and initialize the animation timers
@@ -26,7 +33,7 @@ public:
     // Advance animations and collect metrics using uptime in milliseconds
     void update(uint32_t nowMs);
 
-    // Request the happy expression
+    // Start a timed sequence of happy expression poses
     void showHappy(uint32_t nowMs);
 
     // Request the default idle expression
@@ -50,6 +57,10 @@ private:
     uint32_t drawCount_;  // Display draws completed during the current window
     uint32_t totalRenderTimeUs_;  // Total display-write time in this window
     uint32_t maximumRenderTimeUs_;  // Longest display-write time in the window
+    Keyframe happyKeyframes_[3];  // Timed poses in the happy sequence
+    uint8_t activeHappyKeyframeIndex_;  // Index of the current happy pose
+    uint32_t keyframeHoldUntilMs_;  // Deadline for advancing to the next pose
+    bool happySequenceActive_;  // Whether the happy sequence is playing
 
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
@@ -65,11 +76,4 @@ private:
         const FacePose& targetPose,
         uint32_t nowMs,
         uint32_t durationMs);
-};
-
-// One face pose and its timing within an expression sequence
-struct Keyframe {
-    FacePose pose;  // Pose to reach for this keyframe
-    uint32_t transitionMs;  // Time to transition to this pose, in milliseconds
-    uint32_t holdMs;  // Time to hold this pose, in milliseconds
 };
