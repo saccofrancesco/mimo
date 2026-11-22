@@ -20,7 +20,7 @@ void setup() {
 void loop() {
     M5.update();
     const uint32_t nowMs = millis();
-    // Ignore line endings and route H/I/S serial commands to face expressions
+    // Ignore line endings and route H/I/S/L/T commands to face expressions
     while (Serial.available() > 0) {
         const char command = static_cast<char>(Serial.read());
         if (command == '\r' || command == '\n') {
@@ -33,6 +33,10 @@ void loop() {
             mimoFace.showHappy(nowMs);
         } else if (command == 's' || command == 'S') {
             mimoFace.showSurprised(nowMs);
+        } else if (command == 'l' || command == 'L') {
+            mimoFace.showListening(nowMs);
+        } else if (command == 't' || command == 'T') {
+            mimoFace.showThinking(nowMs);
         }
     }
     mimoFace.update(nowMs);
