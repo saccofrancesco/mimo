@@ -2,13 +2,20 @@
 
 #include <stdint.h>
 
-// Geometry for one rounded eye, measured in display pixels from its center
+// Geometry and expression controls for one rounded eye
 struct EyePose {
-    float centerX;  // Horizontal center of the eye
-    float centerY;  // Vertical center of the eye
-    float width;    // Eye width
-    float height;   // Eye height
-    float radius;   // Rounded-corner radius
+    float centerX;  // Horizontal center in display pixels
+    float centerY;  // Vertical center in display pixels
+    float width;  // Eye width in display pixels
+    float height;  // Eye height in display pixels
+    float radius;  // Rounded-corner radius in display pixels
+    float upperLid;  // Upper-lid closure amount
+    float upperLidTilt;  // Upper-lid tilt
+    float lowerLid;  // Lower-lid closure amount
+    float browY;  // Brow vertical offset from the eye center
+    float browTilt;  // Brow tilt
+    float browOpacity;  // Brow opacity
+    float angle;  // Eye rotation angle
 };
 
 // Pair of eye poses that together describe the face
