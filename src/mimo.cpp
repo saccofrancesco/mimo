@@ -181,19 +181,19 @@ void MimoFace::showIdle(uint32_t nowMs) {
 void MimoFace::showHappy(uint32_t nowMs) {
     // Build the timed poses that make up the happy expression sequence
     happyKeyframes_[0] = Keyframe{
-        makeSquintPose(idlePose_, 0.92f, 0.78f, 4.0f),
-        90,
-        25,
+        makeSquintPose(idlePose_, 1.16f, 0.79f, 4.0f),
+        115,
+        20,
     };
     happyKeyframes_[1] = Keyframe{
-        makeSquintPose(idlePose_, 1.75f, 0.24f, 0.0f),
-        170,
-        250,
+        makeSquintPose(idlePose_, 1.87f, 0.20f, 0.0f),
+        225,
+        140,
     };
     happyKeyframes_[2] = Keyframe{
-        makeSquintPose(idlePose_, 1.50f, 0.32f, -2.0f),
-        130,
-        180,
+        makeSquintPose(idlePose_, 1.74f, 0.24f, -2.0f),
+        175,
+        80,
     };
     activeHappyKeyframeIndex_ = 0;
     happySequenceActive_ = true;
