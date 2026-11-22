@@ -301,6 +301,9 @@ void MimoFace::begin() {
     touchOffsetY_ = 0.0f;
     touchVelocityX_ = 0.0f;
     touchVelocityY_ = 0.0f;
+    tiltTargetX_ = 0.0f;
+    tiltTargetY_ = 0.0f;
+    touchActive_ = false;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
     lastFrameMs_ = millis();
@@ -706,6 +709,7 @@ void MimoFace::showPrevious(uint32_t nowMs) {
 }
 
 void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
+    touchActive_ = true;
     const int centerX = M5.Display.width() / 2;
     const int centerY = M5.Display.height() / 2;
     const int halfWidth = centerX > 0 ? centerX : 1;
@@ -724,9 +728,19 @@ void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
     touchTargetY_ = normalizedY * M5.Display.height() * 0.075f;
 }
 
-void MimoFace::releaseTouch() {
-    touchTargetX_ = 0.0f;
-    touchTargetY_ = 0.0f;
+void MimoFace::releaseTouch() { touchActive_ = false; }
+
+void MimoFace::setTiltTarget(float normalizedX, float normalizedY) {
+    if (normalizedX < -1.0f)
+        normalizedX = -1.0f;
+    if (normalizedX > 1.0f)
+        normalizedX = 1.0f;
+    if (normalizedY < -1.0f)
+        normalizedY = -1.0f;
+    if (normalizedY > 1.0f)
+        normalizedY = 1.0f;
+    tiltTargetX_ = normalizedX * M5.Display.width() * 0.075f;
+    tiltTargetY_ = normalizedY * M5.Display.height() * 0.075f;
 }
 
 void MimoFace::showExpressionAt(uint8_t index, uint32_t nowMs) {
@@ -1006,10 +1020,12 @@ void MimoFace::update(uint32_t nowMs) {
     constexpr float kInteractionStepSeconds = 0.016f;
     constexpr float kTouchStiffness = 180.0f;
     constexpr float kTouchDamping = 24.0f;
-    touchVelocityX_ += ((touchTargetX_ - touchOffsetX_) * kTouchStiffness -
+    const float gazeTargetX = touchActive_ ? touchTargetX_ : tiltTargetX_;
+    const float gazeTargetY = touchActive_ ? touchTargetY_ : tiltTargetY_;
+    touchVelocityX_ += ((gazeTargetX - touchOffsetX_) * kTouchStiffness -
                         touchVelocityX_ * kTouchDamping) *
                        kInteractionStepSeconds;
-    touchVelocityY_ += ((touchTargetY_ - touchOffsetY_) * kTouchStiffness -
+    touchVelocityY_ += ((gazeTargetY - touchOffsetY_) * kTouchStiffness -
                         touchVelocityY_ * kTouchDamping) *
                        kInteractionStepSeconds;
     touchOffsetX_ += touchVelocityX_ * kInteractionStepSeconds;
