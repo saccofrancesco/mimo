@@ -1,267 +1,234 @@
-#include <mimo.h>
 #include <M5Unified.h>
+#include <mimo.h>
 #include <stdint.h>
 
 namespace {
-    // Blink timing uses milliseconds; minimum eye height uses display pixels
-    constexpr uint32_t kBlinkFirstDelayMs = 2200;
-    constexpr uint32_t kBlinkCloseMs = 100;
-    constexpr uint32_t kBlinkOpenMs = 120;
-    constexpr uint32_t kBlinkFrameIntervalMs = 16;
-    constexpr uint32_t kBlinkRepeatDelayMs = 4000;
-    constexpr float kMinimumBlinkHeight = 3.0f;
-    // Breathing varies eye height by 2% over a four-second cycle
-    constexpr float kBreathingAmplitude = 0.02f;
-    constexpr uint32_t kBreathingPeriodMs = 4000;
-    constexpr float kPi = 3.14159265f;
-    // Report update and rendering metrics at this interval
-    constexpr uint32_t kMetricsWindowMs = 5000;
-    // Base expression changes use the same transition duration
-    constexpr uint32_t kExpressionTransitionMs = 280;
-    // Apply squint dimensions and a vertical offset to a copy of an eye pose
-    EyePose makeSquintEye(
-        const EyePose& source,
-        float widthScale,
-        float heightScale,
-        float verticalOffset) {
-        EyePose eye = source;
-        eye.width *= widthScale;
-        eye.height *= heightScale;
-        eye.centerY += verticalOffset;
-        const float halfWidth = eye.width / 2.0f;
-        const float halfHeight = eye.height / 2.0f;
-        eye.radius = halfWidth < halfHeight ? halfWidth : halfHeight;
-        return eye;
-    }
-    // Build a face pose by applying the same squint to both eyes
-    FacePose makeSquintPose(
-        const FacePose& source,
-        float widthScale,
-        float heightScale,
-        float verticalOffset) {
-        return FacePose{
-            makeSquintEye(
-                source.leftEye,
-                widthScale,
-                heightScale,
-                verticalOffset),
-            makeSquintEye(
-                source.rightEye,
-                widthScale,
-                heightScale,
-                verticalOffset),
-        };
-    }
+// Blink timing uses milliseconds; minimum eye height uses display pixels
+constexpr uint32_t kBlinkFirstDelayMs = 2200;
+constexpr uint32_t kBlinkCloseMs = 100;
+constexpr uint32_t kBlinkOpenMs = 120;
+constexpr uint32_t kBlinkFrameIntervalMs = 16;
+constexpr uint32_t kBlinkRepeatDelayMs = 4000;
+constexpr float kMinimumBlinkHeight = 3.0f;
+// Breathing varies eye height by 2% over a four-second cycle
+constexpr float kBreathingAmplitude = 0.02f;
+constexpr uint32_t kBreathingPeriodMs = 4000;
+constexpr float kPi = 3.14159265f;
+// Report update and rendering metrics at this interval
+constexpr uint32_t kMetricsWindowMs = 5000;
+// Base expression changes use the same transition duration
+constexpr uint32_t kExpressionTransitionMs = 280;
+// Apply squint dimensions and a vertical offset to a copy of an eye pose
+EyePose makeSquintEye(const EyePose &source, float widthScale,
+                      float heightScale, float verticalOffset) {
+    EyePose eye = source;
+    eye.width *= widthScale;
+    eye.height *= heightScale;
+    eye.centerY += verticalOffset;
+    const float halfWidth = eye.width / 2.0f;
+    const float halfHeight = eye.height / 2.0f;
+    eye.radius = halfWidth < halfHeight ? halfWidth : halfHeight;
+    return eye;
+}
+// Build a face pose by applying the same squint to both eyes
+FacePose makeSquintPose(const FacePose &source, float widthScale,
+                        float heightScale, float verticalOffset) {
+    return FacePose{
+        makeSquintEye(source.leftEye, widthScale, heightScale, verticalOffset),
+        makeSquintEye(source.rightEye, widthScale, heightScale, verticalOffset),
+    };
+}
 
-    // Clamp progress and apply the selected transition curve
-    float applyEasing(Easing easing, float progress) {
-        // Keep every curve within its expected input range
-        if (progress < 0.0f) {
-            progress = 0.0f;
-        } else if (progress > 1.0f) {
-            progress = 1.0f;
-        }
-        if (easing == Easing::Snappy) {
-            // Use a cubic ease-out for a quick start and gentle finish
-            const float inverse = 1.0f - progress;
-            return 1.0f - inverse * inverse * inverse;
-        }
-        if (easing == Easing::Spring) {
-            if (progress >= 1.0f) {
-                return 1.0f;
-            }
-            // Use a damped cosine that overshoots before settling
-            return 1.0f -
-                   expf(-6.5f * progress) * cosf(10.0f * progress);
-        }
-        // Smoothstep is the default easing curve
-        return progress * progress * (3.0f - 2.0f * progress);
+// Clamp progress and apply the selected transition curve
+float applyEasing(Easing easing, float progress) {
+    // Keep every curve within its expected input range
+    if (progress < 0.0f) {
+        progress = 0.0f;
+    } else if (progress > 1.0f) {
+        progress = 1.0f;
     }
-
-    // Linearly interpolate between two scalar values
-    float mixValue(float from, float to, float amount) {
-        return from + (to - from) * amount;
+    if (easing == Easing::Snappy) {
+        // Use a cubic ease-out for a quick start and gentle finish
+        const float inverse = 1.0f - progress;
+        return 1.0f - inverse * inverse * inverse;
     }
-
-    // Interpolate every geometric property of one eye
-    EyePose interpolateEyePose(
-        const EyePose& from,
-        const EyePose& to,
-        float amount) {
-        return EyePose{
-            mixValue(from.centerX, to.centerX, amount),
-            mixValue(from.centerY, to.centerY, amount),
-            mixValue(from.width, to.width, amount),
-            mixValue(from.height, to.height, amount),
-            mixValue(from.radius, to.radius, amount),
-            mixValue(from.upperLid, to.upperLid, amount),
-            mixValue(from.upperLidTilt, to.upperLidTilt, amount),
-            mixValue(from.lowerLid, to.lowerLid, amount),
-            mixValue(from.browY, to.browY, amount),
-            mixValue(from.browTilt, to.browTilt, amount),
-            mixValue(from.browOpacity, to.browOpacity, amount),
-            mixValue(from.angle, to.angle, amount),
-        };
-    }
-
-    // Build an intermediate face pose between the source and target poses
-    FacePose interpolateFacePose(
-        const FacePose& from,
-        const FacePose& to,
-        float amount) {
-        return FacePose{
-            interpolateEyePose(from.leftEye, to.leftEye, amount),
-            interpolateEyePose(from.rightEye, to.rightEye, amount),
-        };
-    }
-
-    // Limit a normalized fraction to the range used for lid coverage
-    float clampUnit(float value) {
-        if (value < 0.0f) {
-            return 0.0f;
-        } else if (value > 1.0f) {
+    if (easing == Easing::Spring) {
+        if (progress >= 1.0f) {
             return 1.0f;
         }
-        return value;
+        // Use a damped cosine that overshoots before settling
+        return 1.0f - expf(-6.5f * progress) * cosf(10.0f * progress);
     }
-
-    // Endpoints and stroke width for a brow in display coordinates
-    struct BrowGeometry {
-        int x1;
-        int y1;
-        int x2;
-        int y2;
-        float thickness;
-    };
-
-    // Derive the brow line position, angle, and thickness from the eye pose
-    BrowGeometry makeBrowGeometry(const EyePose& eye) {
-        const float radians = eye.browTilt * kPi / 180.0f;
-        // Use 88% of the eye width for the brow line
-        const float halfLength = eye.width * 0.44f;
-        const float dx = cosf(radians) * halfLength;
-        const float dy = sinf(radians) * halfLength;
-        const float centerY = eye.centerY + eye.browY;
-        const float smallerDimension =
-            eye.width < eye.height ? eye.width : eye.height;
-        // Scale brow thickness with eye size and keep it at least two pixels
-        float thickness = smallerDimension * 0.04f;
-        if (thickness < 2.0f) {
-            thickness = 2.0f;
-        }
-        return BrowGeometry{
-            static_cast<int>(lroundf(eye.centerX - dx)),
-            static_cast<int>(lroundf(centerY - dy)),
-            static_cast<int>(lroundf(eye.centerX + dx)),
-            static_cast<int>(lroundf(centerY + dy)),
-            thickness,
-        };
-    }
-
-    // Convert lid closure to the number of eye rows covered on the display
-    int lidCoverPixels(float fraction, float eyeHeight) {
-        const int height = static_cast<int>(eyeHeight);
-        return static_cast<int>(clampUnit(fraction) * height);
-    }
-
-    // Clamp normalized tilt and scale it by eye height to get a pixel offset
-    int lidTiltPixels(float tilt, float eyeHeight) {
-        if (tilt < -1.0f) {
-            tilt = -1.0f;
-        } else if (tilt > 1.0f) {
-            tilt = 1.0f;
-        }
-        const int height = static_cast<int>(eyeHeight);
-        return static_cast<int>(tilt * height * 0.34f);
-    }
-
-    // Rotate near-capsule eyes only when lids and brows add no overlays
-    bool canRotateEye(const EyePose& eye) {
-        const float smallerDimension =
-            eye.width < eye.height ? eye.width : eye.height;
-        return fabsf(eye.angle) > 0.25f &&
-            eye.upperLid < 0.01f &&
-            eye.lowerLid < 0.01f &&
-            fabsf(eye.upperLidTilt) < 0.01f &&
-            eye.browOpacity < 0.01f &&
-            eye.radius >= smallerDimension * 0.46f;
-    }
-
-    // Render a rounded eye along its rotated major axis
-    void drawRotatedEye(const EyePose& eye) {
-        const int width = static_cast<int>(eye.width);
-        const int height = static_cast<int>(eye.height);
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        const bool vertical = height >= width;
-        const float major = vertical ? height : width;
-        const float minor = vertical ? width : height;
-        // Rotate the eye's long axis by its pose angle
-        const float radians = eye.angle * kPi / 180.0f;
-        const float axisX = vertical ? -sinf(radians) : cosf(radians);
-        const float axisY = vertical ? cosf(radians) : sinf(radians);
-        // Place a rounded cap at each end of the capsule's center line
-        const float halfLine = (major - minor) / 2.0f;
-        const float radius = minor / 2.0f;
-        const float startX = eye.centerX - axisX * halfLine;
-        const float startY = eye.centerY - axisY * halfLine;
-        const float endX = eye.centerX + axisX * halfLine;
-        const float endY = eye.centerY + axisY * halfLine;
-        // Offset the center line perpendicularly to get the body corners
-        const float perpendicularX = -axisY * radius;
-        const float perpendicularY = axisX * radius;
-        const int startLeftX = lroundf(startX + perpendicularX);
-        const int startLeftY = lroundf(startY + perpendicularY);
-        const int startRightX = lroundf(startX - perpendicularX);
-        const int startRightY = lroundf(startY - perpendicularY);
-        const int endLeftX = lroundf(endX + perpendicularX);
-        const int endLeftY = lroundf(endY + perpendicularY);
-        const int endRightX = lroundf(endX - perpendicularX);
-        const int endRightY = lroundf(endY - perpendicularY);
-        // Join the rounded ends with a filled quadrilateral
-        M5.Display.fillTriangle(
-            startLeftX, startLeftY,
-            startRightX, startRightY,
-            endLeftX, endLeftY,
-            TFT_WHITE);
-        M5.Display.fillTriangle(
-            startRightX, startRightY,
-            endRightX, endRightY,
-            endLeftX, endLeftY,
-            TFT_WHITE);
-        const int capRadius = static_cast<int>(lroundf(radius));
-        M5.Display.fillCircle(
-            lroundf(startX), lroundf(startY), capRadius, TFT_WHITE);
-        M5.Display.fillCircle(
-            lroundf(endX), lroundf(endY), capRadius, TFT_WHITE);
-    }
-
-    // Detect eye shape, rotation, lid, or brow changes that require a redraw
-    bool eyeGeometryChanged(const EyePose& from, const EyePose& to) {
-        const int fromX = static_cast<int>(from.centerX - from.width / 2.0f);
-        const int toX = static_cast<int>(to.centerX - to.width / 2.0f);
-        const int fromY = static_cast<int>(from.centerY - from.height / 2.0f);
-        const int toY = static_cast<int>(to.centerY - to.height / 2.0f);
-        return fromX != toX ||
-               fromY != toY ||
-               static_cast<int>(from.width) != static_cast<int>(to.width) ||
-               static_cast<int>(from.height) != static_cast<int>(to.height) ||
-               static_cast<int>(from.radius) != static_cast<int>(to.radius) ||
-               lidCoverPixels(from.upperLid, from.height) !=
-                   lidCoverPixels(to.upperLid, to.height) ||
-               lidCoverPixels(from.lowerLid, from.height) !=
-                   lidCoverPixels(to.lowerLid, to.height) ||
-               lidTiltPixels(from.upperLidTilt, from.height) !=
-                   lidTiltPixels(to.upperLidTilt, to.height) ||
-               from.centerX != to.centerX ||
-               from.centerY != to.centerY ||
-               from.browY != to.browY ||
-               from.browTilt != to.browTilt ||
-               from.browOpacity != to.browOpacity ||
-               from.angle != to.angle;
-    }
+    // Smoothstep is the default easing curve
+    return progress * progress * (3.0f - 2.0f * progress);
 }
+
+// Linearly interpolate between two scalar values
+float mixValue(float from, float to, float amount) {
+    return from + (to - from) * amount;
+}
+
+// Interpolate every geometric property of one eye
+EyePose interpolateEyePose(const EyePose &from, const EyePose &to,
+                           float amount) {
+    return EyePose{
+        mixValue(from.centerX, to.centerX, amount),
+        mixValue(from.centerY, to.centerY, amount),
+        mixValue(from.width, to.width, amount),
+        mixValue(from.height, to.height, amount),
+        mixValue(from.radius, to.radius, amount),
+        mixValue(from.upperLid, to.upperLid, amount),
+        mixValue(from.upperLidTilt, to.upperLidTilt, amount),
+        mixValue(from.lowerLid, to.lowerLid, amount),
+        mixValue(from.browY, to.browY, amount),
+        mixValue(from.browTilt, to.browTilt, amount),
+        mixValue(from.browOpacity, to.browOpacity, amount),
+        mixValue(from.angle, to.angle, amount),
+    };
+}
+
+// Build an intermediate face pose between the source and target poses
+FacePose interpolateFacePose(const FacePose &from, const FacePose &to,
+                             float amount) {
+    return FacePose{
+        interpolateEyePose(from.leftEye, to.leftEye, amount),
+        interpolateEyePose(from.rightEye, to.rightEye, amount),
+    };
+}
+
+// Limit a normalized fraction to the range used for lid coverage
+float clampUnit(float value) {
+    if (value < 0.0f) {
+        return 0.0f;
+    } else if (value > 1.0f) {
+        return 1.0f;
+    }
+    return value;
+}
+
+// Endpoints and stroke width for a brow in display coordinates
+struct BrowGeometry {
+    int x1;
+    int y1;
+    int x2;
+    int y2;
+    float thickness;
+};
+
+// Derive the brow line position, angle, and thickness from the eye pose
+BrowGeometry makeBrowGeometry(const EyePose &eye) {
+    const float radians = eye.browTilt * kPi / 180.0f;
+    // Use 88% of the eye width for the brow line
+    const float halfLength = eye.width * 0.44f;
+    const float dx = cosf(radians) * halfLength;
+    const float dy = sinf(radians) * halfLength;
+    const float centerY = eye.centerY + eye.browY;
+    const float smallerDimension =
+        eye.width < eye.height ? eye.width : eye.height;
+    // Scale brow thickness with eye size and keep it at least two pixels
+    float thickness = smallerDimension * 0.04f;
+    if (thickness < 2.0f) {
+        thickness = 2.0f;
+    }
+    return BrowGeometry{
+        static_cast<int>(lroundf(eye.centerX - dx)),
+        static_cast<int>(lroundf(centerY - dy)),
+        static_cast<int>(lroundf(eye.centerX + dx)),
+        static_cast<int>(lroundf(centerY + dy)),
+        thickness,
+    };
+}
+
+// Convert lid closure to the number of eye rows covered on the display
+int lidCoverPixels(float fraction, float eyeHeight) {
+    const int height = static_cast<int>(eyeHeight);
+    return static_cast<int>(clampUnit(fraction) * height);
+}
+
+// Clamp normalized tilt and scale it by eye height to get a pixel offset
+int lidTiltPixels(float tilt, float eyeHeight) {
+    if (tilt < -1.0f) {
+        tilt = -1.0f;
+    } else if (tilt > 1.0f) {
+        tilt = 1.0f;
+    }
+    const int height = static_cast<int>(eyeHeight);
+    return static_cast<int>(tilt * height * 0.34f);
+}
+
+// Rotate near-capsule eyes only when lids and brows add no overlays
+bool canRotateEye(const EyePose &eye) {
+    const float smallerDimension =
+        eye.width < eye.height ? eye.width : eye.height;
+    return fabsf(eye.angle) > 0.25f && eye.upperLid < 0.01f &&
+           eye.lowerLid < 0.01f && fabsf(eye.upperLidTilt) < 0.01f &&
+           eye.browOpacity < 0.01f && eye.radius >= smallerDimension * 0.46f;
+}
+
+// Render a rounded eye along its rotated major axis
+void drawRotatedEye(const EyePose &eye) {
+    const int width = static_cast<int>(eye.width);
+    const int height = static_cast<int>(eye.height);
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    const bool vertical = height >= width;
+    const float major = vertical ? height : width;
+    const float minor = vertical ? width : height;
+    // Rotate the eye's long axis by its pose angle
+    const float radians = eye.angle * kPi / 180.0f;
+    const float axisX = vertical ? -sinf(radians) : cosf(radians);
+    const float axisY = vertical ? cosf(radians) : sinf(radians);
+    // Place a rounded cap at each end of the capsule's center line
+    const float halfLine = (major - minor) / 2.0f;
+    const float radius = minor / 2.0f;
+    const float startX = eye.centerX - axisX * halfLine;
+    const float startY = eye.centerY - axisY * halfLine;
+    const float endX = eye.centerX + axisX * halfLine;
+    const float endY = eye.centerY + axisY * halfLine;
+    // Offset the center line perpendicularly to get the body corners
+    const float perpendicularX = -axisY * radius;
+    const float perpendicularY = axisX * radius;
+    const int startLeftX = lroundf(startX + perpendicularX);
+    const int startLeftY = lroundf(startY + perpendicularY);
+    const int startRightX = lroundf(startX - perpendicularX);
+    const int startRightY = lroundf(startY - perpendicularY);
+    const int endLeftX = lroundf(endX + perpendicularX);
+    const int endLeftY = lroundf(endY + perpendicularY);
+    const int endRightX = lroundf(endX - perpendicularX);
+    const int endRightY = lroundf(endY - perpendicularY);
+    // Join the rounded ends with a filled quadrilateral
+    M5.Display.fillTriangle(startLeftX, startLeftY, startRightX, startRightY,
+                            endLeftX, endLeftY, TFT_WHITE);
+    M5.Display.fillTriangle(startRightX, startRightY, endRightX, endRightY,
+                            endLeftX, endLeftY, TFT_WHITE);
+    const int capRadius = static_cast<int>(lroundf(radius));
+    M5.Display.fillCircle(lroundf(startX), lroundf(startY), capRadius,
+                          TFT_WHITE);
+    M5.Display.fillCircle(lroundf(endX), lroundf(endY), capRadius, TFT_WHITE);
+}
+
+// Detect eye shape, rotation, lid, or brow changes that require a redraw
+bool eyeGeometryChanged(const EyePose &from, const EyePose &to) {
+    const int fromX = static_cast<int>(from.centerX - from.width / 2.0f);
+    const int toX = static_cast<int>(to.centerX - to.width / 2.0f);
+    const int fromY = static_cast<int>(from.centerY - from.height / 2.0f);
+    const int toY = static_cast<int>(to.centerY - to.height / 2.0f);
+    return fromX != toX || fromY != toY ||
+           static_cast<int>(from.width) != static_cast<int>(to.width) ||
+           static_cast<int>(from.height) != static_cast<int>(to.height) ||
+           static_cast<int>(from.radius) != static_cast<int>(to.radius) ||
+           lidCoverPixels(from.upperLid, from.height) !=
+               lidCoverPixels(to.upperLid, to.height) ||
+           lidCoverPixels(from.lowerLid, from.height) !=
+               lidCoverPixels(to.lowerLid, to.height) ||
+           lidTiltPixels(from.upperLidTilt, from.height) !=
+               lidTiltPixels(to.upperLidTilt, to.height) ||
+           from.centerX != to.centerX || from.centerY != to.centerY ||
+           from.browY != to.browY || from.browTilt != to.browTilt ||
+           from.browOpacity != to.browOpacity || from.angle != to.angle;
+}
+} // namespace
 
 void MimoFace::begin() {
     // Read the display dimensions so the face scales to the connected device
@@ -324,6 +291,8 @@ void MimoFace::begin() {
     activeKeyframeIndex_ = 0;
     keyframeHoldUntilMs_ = 0;
     sequenceActive_ = false;
+    playbackMode_ = PlaybackMode::Once;
+    playbackDirection_ = 1;
     returnToBaseAfterSequence_ = false;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
@@ -342,11 +311,11 @@ void MimoFace::begin() {
 }
 
 // Select a persistent expression and transition to its pose
-void MimoFace::setBaseExpression(
-    BaseExpression expression,
-    const FacePose& targetPose,
-    uint32_t nowMs) {
+void MimoFace::setBaseExpression(BaseExpression expression,
+                                 const FacePose &targetPose, uint32_t nowMs) {
     sequenceActive_ = false;
+    playbackMode_ = PlaybackMode::Once;
+    playbackDirection_ = 1;
     activeKeyframes_ = nullptr;
     activeKeyframeCount_ = 0;
     returnToBaseAfterSequence_ = false;
@@ -356,11 +325,8 @@ void MimoFace::setBaseExpression(
 }
 
 // Save the starting pose, target pose, and timing for an expression change
-void MimoFace::transitionTo(
-    const FacePose& targetPose,
-    uint32_t nowMs,
-    uint32_t durationMs,
-    Easing easing) {
+void MimoFace::transitionTo(const FacePose &targetPose, uint32_t nowMs,
+                            uint32_t durationMs, Easing easing) {
     transitionFromPose_ = basePose_;
     transitionTargetPose_ = targetPose;
     transitionStartedAtMs_ = nowMs;
@@ -373,11 +339,9 @@ void MimoFace::transitionTo(
 }
 
 // Start a keyframe sequence and optionally return to idle when it ends
-void MimoFace::playKeyframes(
-    const Keyframe* keyframes,
-    uint8_t keyframeCount,
-    uint32_t nowMs,
-    bool returnToBase) {
+void MimoFace::playKeyframes(const Keyframe *keyframes, uint8_t keyframeCount,
+                             uint32_t nowMs, bool returnToBase,
+                             PlaybackMode playbackMode) {
     // Ignore sequences without any poses
     if (keyframes == nullptr || keyframeCount == 0) {
         return;
@@ -387,14 +351,13 @@ void MimoFace::playKeyframes(
     activeKeyframes_ = keyframes;
     activeKeyframeCount_ = keyframeCount;
     activeKeyframeIndex_ = 0;
+    playbackDirection_ = 1;
     keyframeHoldUntilMs_ = 0;
     sequenceActive_ = true;
+    playbackMode_ = playbackMode;
     returnToBaseAfterSequence_ = returnToBase;
-    transitionTo(
-        activeKeyframes_[0].pose,
-        nowMs,
-        activeKeyframes_[0].transitionMs,
-        activeKeyframes_[0].easing);
+    transitionTo(activeKeyframes_[0].pose, nowMs,
+                 activeKeyframes_[0].transitionMs, activeKeyframes_[0].easing);
 }
 
 // Request a transition back to the default face pose
@@ -407,15 +370,21 @@ void MimoFace::showHappy(uint32_t nowMs) {
     // Build the timed poses that make up the happy expression sequence
     happyKeyframes_[0] = Keyframe{
         makeSquintPose(idlePose_, 1.16f, 0.79f, 4.0f),
-        115, 20, Easing::Snappy,
+        115,
+        20,
+        Easing::Snappy,
     };
     happyKeyframes_[1] = Keyframe{
         makeSquintPose(idlePose_, 1.87f, 0.20f, 0.0f),
-        225, 140, Easing::Spring,
+        225,
+        140,
+        Easing::Spring,
     };
     happyKeyframes_[2] = Keyframe{
         makeSquintPose(idlePose_, 1.74f, 0.24f, -2.0f),
-        175, 80, Easing::Smooth,
+        175,
+        80,
+        Easing::Smooth,
     };
     playKeyframes(happyKeyframes_, 3, nowMs, true);
 }
@@ -424,56 +393,118 @@ void MimoFace::showSurprised(uint32_t nowMs) {
     // Build surprised keyframes from idle geometry and start the sequence
     surprisedKeyframes_[0] = Keyframe{
         makeSquintPose(idlePose_, 0.95f, 0.78f, 4.0f),
-        90, 25, Easing::Snappy,
+        90,
+        25,
+        Easing::Snappy,
     };
     surprisedKeyframes_[1] = Keyframe{
         makeSquintPose(idlePose_, 2.30f, 1.0f, -2.0f),
-        180, 350, Easing::Spring,
+        180,
+        350,
+        Easing::Spring,
     };
     playKeyframes(surprisedKeyframes_, 2, nowMs, true);
 }
 
 void MimoFace::showListening(uint32_t nowMs) {
-    // Create a subtle listening pose with tilted eye geometry
-    FacePose listeningPose = makeSquintPose(idlePose_, 1.04f, 1.03f, -3.0f);
-    listeningPose.leftEye.angle = -12.0f;
-    listeningPose.rightEye.angle = 12.0f;
-    setBaseExpression(BaseExpression::Listening, listeningPose, nowMs);
+    // Alternate between attentive and slightly asymmetric listening poses.
+    listeningKeyframes_[0].pose =
+        makeSquintPose(idlePose_, 1.04f, 1.03f, -3.0f);
+    listeningKeyframes_[0].pose.leftEye.angle = -12.0f;
+    listeningKeyframes_[0].pose.rightEye.angle = 12.0f;
+    listeningKeyframes_[0].transitionMs = 360;
+    listeningKeyframes_[0].holdMs = 900;
+    listeningKeyframes_[0].easing = Easing::Smooth;
+
+    listeningKeyframes_[1].pose = idlePose_;
+    listeningKeyframes_[1].pose.leftEye =
+        makeSquintEye(idlePose_.leftEye, 0.98f, 0.96f, -4.0f);
+    listeningKeyframes_[1].pose.rightEye =
+        makeSquintEye(idlePose_.rightEye, 1.08f, 1.04f, -2.0f);
+    listeningKeyframes_[1].pose.leftEye.angle = -5.0f;
+    listeningKeyframes_[1].pose.rightEye.angle = 5.0f;
+    listeningKeyframes_[1].transitionMs = 560;
+    listeningKeyframes_[1].holdMs = 1300;
+    listeningKeyframes_[1].easing = Easing::Smooth;
+
+    listeningKeyframes_[2].pose = makeSquintPose(idlePose_, 1.02f, 1.0f, -1.0f);
+    listeningKeyframes_[2].pose.leftEye.angle = -2.0f;
+    listeningKeyframes_[2].pose.rightEye.angle = 2.0f;
+    listeningKeyframes_[2].transitionMs = 500;
+    listeningKeyframes_[2].holdMs = 1100;
+    listeningKeyframes_[2].easing = Easing::Smooth;
+
+    setBaseExpression(BaseExpression::Listening, listeningKeyframes_[0].pose,
+                      nowMs);
+    playKeyframes(listeningKeyframes_, 3, nowMs, false, PlaybackMode::Loop);
 }
 
 void MimoFace::showThinking(uint32_t nowMs) {
-    // Adjust each eye independently to create the thinking pose
-    FacePose thinkingPose = idlePose_;
-    thinkingPose.leftEye =
-        makeSquintEye(idlePose_.leftEye, 0.88f, 0.86f, -6.0f);
-    thinkingPose.rightEye =
-        makeSquintEye(idlePose_.rightEye, 1.06f, 0.94f, -2.0f);
-    thinkingPose.leftEye.centerX += 5.0f;
-    thinkingPose.rightEye.centerX += 5.0f;
-    thinkingPose.leftEye.upperLid = 0.30f;
-    thinkingPose.rightEye.upperLid = 0.30f;
-    thinkingPose.leftEye.lowerLid = 0.12f;
-    thinkingPose.rightEye.lowerLid = 0.12f;
-    thinkingPose.leftEye.upperLidTilt = 0.45f;
-    thinkingPose.rightEye.upperLidTilt = -0.45f;
-    // Raise and angle the brows inward, then reveal them for the thinking pose
-    thinkingPose.leftEye.browY = -105.0f;
-    thinkingPose.rightEye.browY = -105.0f;
-    thinkingPose.leftEye.browTilt = 15.0f;
-    thinkingPose.rightEye.browTilt = -15.0f;
-    thinkingPose.leftEye.browOpacity = 1.0f;
-    thinkingPose.rightEye.browOpacity = 1.0f;
-    setBaseExpression(BaseExpression::Thinking, thinkingPose, nowMs);
+    // Build each thinking pose from the canonical open-eye geometry.
+    const auto makeThinkingPose = [this](float leftWidth, float leftHeight,
+                                         float leftOffset, float rightWidth,
+                                         float rightHeight, float rightOffset,
+                                         float browTilt) {
+        FacePose pose = idlePose_;
+        pose.leftEye =
+            makeSquintEye(idlePose_.leftEye, leftWidth, leftHeight, leftOffset);
+        pose.rightEye = makeSquintEye(idlePose_.rightEye, rightWidth,
+                                      rightHeight, rightOffset);
+        pose.leftEye.centerX += 5.0f;
+        pose.rightEye.centerX += 5.0f;
+        pose.leftEye.upperLid = 0.30f;
+        pose.rightEye.upperLid = 0.30f;
+        pose.leftEye.lowerLid = 0.12f;
+        pose.rightEye.lowerLid = 0.12f;
+        pose.leftEye.upperLidTilt = 0.45f;
+        pose.rightEye.upperLidTilt = -0.45f;
+        pose.leftEye.browY = -105.0f;
+        pose.rightEye.browY = -105.0f;
+        pose.leftEye.browTilt = browTilt;
+        pose.rightEye.browTilt = -browTilt;
+        pose.leftEye.browOpacity = 1.0f;
+        pose.rightEye.browOpacity = 1.0f;
+        return pose;
+    };
+
+    thinkingKeyframes_[0] = Keyframe{
+        makeThinkingPose(0.88f, 0.86f, -6.0f, 1.06f, 0.94f, -2.0f, 15.0f),
+        620,
+        1200,
+        Easing::Smooth,
+    };
+    thinkingKeyframes_[1] = Keyframe{
+        makeThinkingPose(0.94f, 0.90f, -3.0f, 0.88f, 0.83f, -5.0f, 10.0f),
+        640,
+        1300,
+        Easing::Smooth,
+    };
+    thinkingKeyframes_[2] = Keyframe{
+        makeThinkingPose(0.86f, 0.82f, -5.0f, 1.02f, 0.92f, -3.0f, 18.0f),
+        600,
+        1250,
+        Easing::Smooth,
+    };
+    thinkingKeyframes_[3] = Keyframe{
+        makeThinkingPose(0.92f, 0.88f, -4.0f, 0.90f, 0.84f, -5.0f, 12.0f),
+        620,
+        1150,
+        Easing::Smooth,
+    };
+
+    setBaseExpression(BaseExpression::Thinking, thinkingKeyframes_[0].pose,
+                      nowMs);
+    playKeyframes(thinkingKeyframes_, 4, nowMs, false, PlaybackMode::Loop);
 }
 
 // Draw both eyes using the supplied face pose
-void MimoFace::drawFace(const FacePose& pose) {
+void MimoFace::drawFace(const FacePose &pose) {
     drawEye(pose.leftEye);
     drawEye(pose.rightEye);
 }
 
 // Render the eye, lids, and brow from the center-based pose
-void MimoFace::drawEye(const EyePose& eye) {
+void MimoFace::drawEye(const EyePose &eye) {
     const int x = static_cast<int>(eye.centerX - eye.width / 2.0f);
     const int y = static_cast<int>(eye.centerY - eye.height / 2.0f);
     const int width = static_cast<int>(eye.width);
@@ -500,42 +531,33 @@ void MimoFace::drawEye(const EyePose& eye) {
         const int rightX = x + width - 1;
         const int bottomY = lidY + tiltHeight - 1;
         if (tilt > 0) {
-            M5.Display.fillTriangle(
-                x, lidY,
-                rightX, lidY,
-                rightX, bottomY,
-                TFT_BLACK);
+            M5.Display.fillTriangle(x, lidY, rightX, lidY, rightX, bottomY,
+                                    TFT_BLACK);
         } else {
-            M5.Display.fillTriangle(
-                x, lidY,
-                x, bottomY,
-                rightX, lidY,
-                TFT_BLACK);
+            M5.Display.fillTriangle(x, lidY, x, bottomY, rightX, lidY,
+                                    TFT_BLACK);
         }
     }
     const int lowerCover = lidCoverPixels(eye.lowerLid, eye.height);
     if (lowerCover > 0) {
-        M5.Display.fillRect(
-            x, y + height - lowerCover, width, lowerCover, TFT_BLACK);
+        M5.Display.fillRect(x, y + height - lowerCover, width, lowerCover,
+                            TFT_BLACK);
     }
     // Draw the brow only when its clamped opacity is visible
     const float browOpacity = clampUnit(eye.browOpacity);
     if (browOpacity > 0.01f) {
         const BrowGeometry brow = makeBrowGeometry(eye);
         // Map opacity to a gray value, from dark gray to white
-        const uint8_t brightness = static_cast<uint8_t>(
-            160.0f + 95.0f * browOpacity);
+        const uint8_t brightness =
+            static_cast<uint8_t>(160.0f + 95.0f * browOpacity);
         const uint16_t browColor =
             M5.Display.color565(brightness, brightness, brightness);
-        M5.Display.drawWideLine(
-            brow.x1, brow.y1,
-            brow.x2, brow.y2,
-            brow.thickness,
-            browColor);
+        M5.Display.drawWideLine(brow.x1, brow.y1, brow.x2, brow.y2,
+                                brow.thickness, browColor);
     }
 }
 
-void MimoFace::clearEye(const EyePose& eye) {
+void MimoFace::clearEye(const EyePose &eye) {
     const int x = static_cast<int>(eye.centerX - eye.width / 2.0f);
     const int y = static_cast<int>(eye.centerY - eye.height / 2.0f);
     const int width = static_cast<int>(eye.width);
@@ -546,28 +568,22 @@ void MimoFace::clearEye(const EyePose& eye) {
         const float halfWidth = eye.width / 2.0f;
         const float halfHeight = eye.height / 2.0f;
         // Find the axis-aligned bounds of the rotated eye
-        const float rotatedHalfWidth =
-            fabsf(cosf(radians)) * halfWidth +
-            fabsf(sinf(radians)) * halfHeight;
-        const float rotatedHalfHeight =
-            fabsf(sinf(radians)) * halfWidth +
-            fabsf(cosf(radians)) * halfHeight;
+        const float rotatedHalfWidth = fabsf(cosf(radians)) * halfWidth +
+                                       fabsf(sinf(radians)) * halfHeight;
+        const float rotatedHalfHeight = fabsf(sinf(radians)) * halfWidth +
+                                        fabsf(cosf(radians)) * halfHeight;
         // Leave a margin around the rotated outline when clearing pixels
         const int padding = 4;
-        const int left = static_cast<int>(
-            floorf(eye.centerX - rotatedHalfWidth)) - padding;
-        const int top = static_cast<int>(
-            floorf(eye.centerY - rotatedHalfHeight)) - padding;
-        const int right = static_cast<int>(
-            ceilf(eye.centerX + rotatedHalfWidth)) + padding;
-        const int bottom = static_cast<int>(
-            ceilf(eye.centerY + rotatedHalfHeight)) + padding;
-        M5.Display.fillRect(
-            left,
-            top,
-            right - left + 1,
-            bottom - top + 1,
-            TFT_BLACK);
+        const int left =
+            static_cast<int>(floorf(eye.centerX - rotatedHalfWidth)) - padding;
+        const int top =
+            static_cast<int>(floorf(eye.centerY - rotatedHalfHeight)) - padding;
+        const int right =
+            static_cast<int>(ceilf(eye.centerX + rotatedHalfWidth)) + padding;
+        const int bottom =
+            static_cast<int>(ceilf(eye.centerY + rotatedHalfHeight)) + padding;
+        M5.Display.fillRect(left, top, right - left + 1, bottom - top + 1,
+                            TFT_BLACK);
     } else {
         M5.Display.fillRect(x, y, width, height, TFT_BLACK);
     }
@@ -579,12 +595,9 @@ void MimoFace::clearEye(const EyePose& eye) {
         const int bottom = brow.y1 > brow.y2 ? brow.y1 : brow.y2;
         const int padding = static_cast<int>(ceilf(brow.thickness)) + 4;
         // Clear the padded bounds of the previous brow stroke
-        M5.Display.fillRect(
-            left - padding,
-            top - padding,
-            right - left + 1 + 2 * padding,
-            bottom - top + 1 + 2 * padding,
-            TFT_BLACK);
+        M5.Display.fillRect(left - padding, top - padding,
+                            right - left + 1 + 2 * padding,
+                            bottom - top + 1 + 2 * padding, TFT_BLACK);
     }
 }
 
@@ -611,9 +624,7 @@ void MimoFace::update(uint32_t nowMs) {
             const float easedProgress =
                 applyEasing(transitionEasing_, progress);
             basePose_ = interpolateFacePose(
-                transitionFromPose_,
-                transitionTargetPose_,
-                easedProgress);
+                transitionFromPose_, transitionTargetPose_, easedProgress);
         }
     }
     if (sequenceActive_) {
@@ -621,18 +632,32 @@ void MimoFace::update(uint32_t nowMs) {
         if (transitionJustFinished) {
             keyframeHoldUntilMs_ =
                 nowMs + activeKeyframes_[activeKeyframeIndex_].holdMs;
-        } else if (
-            !transitionActive_ &&
-            static_cast<int32_t>(nowMs - keyframeHoldUntilMs_) >= 0) {
-            ++activeKeyframeIndex_;
-            if (activeKeyframeIndex_ < activeKeyframeCount_) {
-                const Keyframe& nextKeyframe =
+        } else if (!transitionActive_ &&
+                   static_cast<int32_t>(nowMs - keyframeHoldUntilMs_) >= 0) {
+            int16_t nextIndex =
+                static_cast<int16_t>(activeKeyframeIndex_) + playbackDirection_;
+
+            if (playbackMode_ == PlaybackMode::Loop &&
+                nextIndex >= activeKeyframeCount_) {
+                nextIndex = 0;
+            } else if (playbackMode_ == PlaybackMode::PingPong &&
+                       activeKeyframeCount_ > 1) {
+                if (nextIndex < 0 || nextIndex >= activeKeyframeCount_) {
+                    playbackDirection_ = -playbackDirection_;
+                    nextIndex = static_cast<int16_t>(activeKeyframeIndex_) +
+                                playbackDirection_;
+                }
+            } else if (playbackMode_ == PlaybackMode::PingPong) {
+                nextIndex = 0;
+            }
+
+            if (playbackMode_ != PlaybackMode::Once ||
+                nextIndex < activeKeyframeCount_) {
+                activeKeyframeIndex_ = static_cast<uint8_t>(nextIndex);
+                const Keyframe &nextKeyframe =
                     activeKeyframes_[activeKeyframeIndex_];
-                transitionTo(
-                    nextKeyframe.pose,
-                    nowMs,
-                    nextKeyframe.transitionMs,
-                    nextKeyframe.easing);
+                transitionTo(nextKeyframe.pose, nowMs,
+                             nextKeyframe.transitionMs, nextKeyframe.easing);
             } else {
                 sequenceActive_ = false;
                 activeKeyframes_ = nullptr;
@@ -640,10 +665,15 @@ void MimoFace::update(uint32_t nowMs) {
                 const bool shouldReturnToBase = returnToBaseAfterSequence_;
                 returnToBaseAfterSequence_ = false;
                 if (shouldReturnToBase) {
-                    transitionTo(
-                        activeBasePose_,
-                        nowMs,
-                        kExpressionTransitionMs);
+                    if (activeBaseExpression_ == BaseExpression::Listening) {
+                        showListening(nowMs);
+                    } else if (activeBaseExpression_ ==
+                               BaseExpression::Thinking) {
+                        showThinking(nowMs);
+                    } else {
+                        transitionTo(activeBasePose_, nowMs,
+                                     kExpressionTransitionMs);
+                    }
                 }
             }
         }
@@ -664,8 +694,7 @@ void MimoFace::update(uint32_t nowMs) {
             openness = 1.0f - elapsedMs / static_cast<float>(kBlinkCloseMs);
         } else if (elapsedMs < totalBlinkMs) {
             openness =
-                (elapsedMs - kBlinkCloseMs) /
-                static_cast<float>(kBlinkOpenMs);
+                (elapsedMs - kBlinkCloseMs) / static_cast<float>(kBlinkOpenMs);
         } else {
             openness = 1.0f;
             blinkFinished = true;
@@ -673,9 +702,8 @@ void MimoFace::update(uint32_t nowMs) {
     }
 
     // Use uptime to calculate the point in the repeating breathing cycle
-    const float phase =
-        2.0f * kPi * (nowMs % kBreathingPeriodMs) /
-        static_cast<float>(kBreathingPeriodMs);
+    const float phase = 2.0f * kPi * (nowMs % kBreathingPeriodMs) /
+                        static_cast<float>(kBreathingPeriodMs);
     const float breathingScale = 1.0f + kBreathingAmplitude * sin(phase);
     FacePose nextPose = basePose_;
 
@@ -690,15 +718,13 @@ void MimoFace::update(uint32_t nowMs) {
         kMinimumBlinkHeight +
         (rightBreathingHeight - kMinimumBlinkHeight) * openness;
     const float leftRadiusLimit = nextPose.leftEye.height / 2.0f;
-    nextPose.leftEye.radius =
-        leftRadiusLimit < basePose_.leftEye.radius
-            ? leftRadiusLimit
-            : basePose_.leftEye.radius;
+    nextPose.leftEye.radius = leftRadiusLimit < basePose_.leftEye.radius
+                                  ? leftRadiusLimit
+                                  : basePose_.leftEye.radius;
     const float rightRadiusLimit = nextPose.rightEye.height / 2.0f;
-    nextPose.rightEye.radius =
-        rightRadiusLimit < basePose_.rightEye.radius
-            ? rightRadiusLimit
-            : basePose_.rightEye.radius;
+    nextPose.rightEye.radius = rightRadiusLimit < basePose_.rightEye.radius
+                                   ? rightRadiusLimit
+                                   : basePose_.rightEye.radius;
 
     // Skip drawing unless pixel rounding changes the eye or its lid coverage
     const bool poseChanged =
@@ -735,16 +761,11 @@ void MimoFace::update(uint32_t nowMs) {
         const float updateFps = scheduledFrameCount_ * 1000.0f / windowMs;
         const float drawFps = drawCount_ * 1000.0f / windowMs;
         const float averageRenderMs =
-            drawCount_ > 0
-                ? totalRenderTimeUs_ / (drawCount_ * 1000.0f)
-                : 0.0f;
-        Serial.printf(
-            "[Mimo perf] update_fps=%.1f draw_fps=%.1f "
-            "draw_avg=%.2fms draw_max=%.2fms\n",
-            updateFps,
-            drawFps,
-            averageRenderMs,
-            maximumRenderTimeUs_ / 1000.0f);
+            drawCount_ > 0 ? totalRenderTimeUs_ / (drawCount_ * 1000.0f) : 0.0f;
+        Serial.printf("[Mimo perf] update_fps=%.1f draw_fps=%.1f "
+                      "draw_avg=%.2fms draw_max=%.2fms\n",
+                      updateFps, drawFps, averageRenderMs,
+                      maximumRenderTimeUs_ / 1000.0f);
         metricsWindowStartedMs_ = nowMs;
         scheduledFrameCount_ = 0;
         drawCount_ = 0;
