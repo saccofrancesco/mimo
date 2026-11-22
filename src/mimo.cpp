@@ -17,6 +17,54 @@ namespace {
     constexpr float kPi = 3.14159265f;
     // Report update and rendering metrics at this interval
     constexpr uint32_t kMetricsWindowMs = 5000;
+    // Happy and idle expressions use the same transition duration
+    constexpr uint32_t kExpressionTransitionMs = 280;
+    // Shape adjustments applied to the default eye geometry for a happy face
+    constexpr float kHappyEyeWidthScale = 1.18f;
+    constexpr float kHappyEyeHeightScale = 0.34f;
+}
+
+// Linearly interpolate between two scalar values.
+float mixValue(float from, float to, float amount) {
+    return from + (to - from) * amount;
+}
+
+// Interpolate every geometric property of one eye
+EyePose interpolateEyePose(
+    const EyePose& from,
+    const EyePose& to,
+    float amount) {
+    return EyePose{
+        mixValue(from.centerX, to.centerX, amount),
+        mixValue(from.centerY, to.centerY, amount),
+        mixValue(from.width, to.width, amount),
+        mixValue(from.height, to.height, amount),
+        mixValue(from.radius, to.radius, amount),
+    };
+}
+
+// Build an intermediate face pose between the source and target poses
+FacePose interpolateFacePose(
+    const FacePose& from,
+    const FacePose& to,
+    float amount) {
+    return FacePose{
+        interpolateEyePose(from.leftEye, to.leftEye, amount),
+        interpolateEyePose(from.rightEye, to.rightEye, amount),
+    };
+}
+
+// Check whether drawing the eye would change any rasterized geometry
+bool eyeGeometryChanged(const EyePose& from, const EyePose& to) {
+    const int fromX = static_cast<int>(from.centerX - from.width / 2.0f);
+    const int toX = static_cast<int>(to.centerX - to.width / 2.0f);
+    const int fromY = static_cast<int>(from.centerY - from.height / 2.0f);
+    const int toY = static_cast<int>(to.centerY - to.height / 2.0f);
+    return fromX != toX ||
+           fromY != toY ||
+           static_cast<int>(from.width) != static_cast<int>(to.width) ||
+           static_cast<int>(from.height) != static_cast<int>(to.height) ||
+           static_cast<int>(from.radius) != static_cast<int>(to.radius);
 }
 
 void MimoFace::begin() {
@@ -52,6 +100,12 @@ void MimoFace::begin() {
     };
     // Reuse the open-eye pose as the source for every blink frame
     basePose_ = pose_;
+    idlePose_ = pose_;
+    transitionFromPose_ = pose_;
+    transitionTargetPose_ = pose_;
+    transitionStartedAtMs_ = 0;
+    transitionDurationMs_ = 0;
+    transitionActive_ = false;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
     lastFrameMs_ = millis();
@@ -66,6 +120,38 @@ void MimoFace::begin() {
     // Clear the background before drawing the initial pose
     M5.Display.fillScreen(TFT_BLACK);
     drawFace(pose_);
+}
+
+// Save the starting pose, target pose, and timing for an expression change
+void MimoFace::transitionTo(
+    const FacePose& targetPose,
+    uint32_t nowMs,
+    uint32_t durationMs) {
+    transitionFromPose_ = basePose_;
+    transitionTargetPose_ = targetPose;
+    transitionStartedAtMs_ = nowMs;
+    transitionDurationMs_ = durationMs;
+    transitionActive_ = durationMs > 0;
+    if (!transitionActive_) {
+        basePose_ = targetPose;
+    }
+}
+
+// Request a transition back to the default face pose
+void MimoFace::showIdle(uint32_t nowMs) {
+    transitionTo(idlePose_, nowMs, kExpressionTransitionMs);
+}
+
+// Build and request the happy expression from the default face pose
+void MimoFace::showHappy(uint32_t nowMs) {
+    FacePose happyPose = idlePose_;
+    happyPose.leftEye.width *= kHappyEyeWidthScale;
+    happyPose.rightEye.width *= kHappyEyeWidthScale;
+    happyPose.leftEye.height *= kHappyEyeHeightScale;
+    happyPose.rightEye.height *= kHappyEyeHeightScale;
+    happyPose.leftEye.radius = happyPose.leftEye.height / 2.0f;
+    happyPose.rightEye.radius = happyPose.rightEye.height / 2.0f;
+    transitionTo(happyPose, nowMs, kExpressionTransitionMs);
 }
 
 // Draw both eyes using the supplied face pose
@@ -100,6 +186,23 @@ void MimoFace::update(uint32_t nowMs) {
     lastFrameMs_ = nowMs;
     // Count updates that pass the cadence check for the performance report
     ++scheduledFrameCount_;
+    // Advance the base pose toward its target during a transition
+    if (transitionActive_) {
+        const uint32_t transitionElapsedMs = nowMs - transitionStartedAtMs_;
+        if (transitionElapsedMs >= transitionDurationMs_) {
+            basePose_ = transitionTargetPose_;
+            transitionActive_ = false;
+        } else {
+            const float progress =
+                transitionElapsedMs / static_cast<float>(transitionDurationMs_);
+            const float easedProgress =
+                progress * progress * (3.0f - 2.0f * progress);
+            basePose_ = interpolateFacePose(
+                transitionFromPose_,
+                transitionTargetPose_,
+                easedProgress);
+        }
+    }
     // Start at the deadline; signed delta handles millis() wrapping
     if (!blinkActive_ && static_cast<int32_t>(nowMs - nextBlinkAtMs_) >= 0) {
         blinkActive_ = true;
@@ -152,13 +255,11 @@ void MimoFace::update(uint32_t nowMs) {
             ? rightRadiusLimit
             : basePose_.rightEye.radius;
 
-    // Integer pixel heights determine whether the rendered eyes visibly change
-    const bool eyeHeightChanged =
-        static_cast<int>(pose_.leftEye.height) !=
-            static_cast<int>(nextPose.leftEye.height) ||
-        static_cast<int>(pose_.rightEye.height) !=
-            static_cast<int>(nextPose.rightEye.height);
-    if (eyeHeightChanged) {
+    // Skip drawing unless pixel rounding changes the eye geometry
+    const bool poseChanged =
+        eyeGeometryChanged(pose_.leftEye, nextPose.leftEye) ||
+        eyeGeometryChanged(pose_.rightEye, nextPose.rightEye);
+    if (poseChanged) {
         // Measure the time spent updating the display for this frame
         const uint32_t renderStartedUs = micros();
         M5.Display.startWrite();
