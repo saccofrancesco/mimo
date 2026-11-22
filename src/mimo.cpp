@@ -175,7 +175,69 @@ namespace {
         return static_cast<int>(tilt * height * 0.34f);
     }
 
-    // Detect eye, lid, or brow pose changes that require a redraw
+    // Rotate near-capsule eyes only when lids and brows add no overlays
+    bool canRotateEye(const EyePose& eye) {
+        const float smallerDimension =
+            eye.width < eye.height ? eye.width : eye.height;
+        return fabsf(eye.angle) > 0.25f &&
+            eye.upperLid < 0.01f &&
+            eye.lowerLid < 0.01f &&
+            fabsf(eye.upperLidTilt) < 0.01f &&
+            eye.browOpacity < 0.01f &&
+            eye.radius >= smallerDimension * 0.46f;
+    }
+
+    // Render a rounded eye along its rotated major axis
+    void drawRotatedEye(const EyePose& eye) {
+        const int width = static_cast<int>(eye.width);
+        const int height = static_cast<int>(eye.height);
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        const bool vertical = height >= width;
+        const float major = vertical ? height : width;
+        const float minor = vertical ? width : height;
+        // Rotate the eye's long axis by its pose angle
+        const float radians = eye.angle * kPi / 180.0f;
+        const float axisX = vertical ? -sinf(radians) : cosf(radians);
+        const float axisY = vertical ? cosf(radians) : sinf(radians);
+        // Place a rounded cap at each end of the capsule's center line
+        const float halfLine = (major - minor) / 2.0f;
+        const float radius = minor / 2.0f;
+        const float startX = eye.centerX - axisX * halfLine;
+        const float startY = eye.centerY - axisY * halfLine;
+        const float endX = eye.centerX + axisX * halfLine;
+        const float endY = eye.centerY + axisY * halfLine;
+        // Offset the center line perpendicularly to get the body corners
+        const float perpendicularX = -axisY * radius;
+        const float perpendicularY = axisX * radius;
+        const int startLeftX = lroundf(startX + perpendicularX);
+        const int startLeftY = lroundf(startY + perpendicularY);
+        const int startRightX = lroundf(startX - perpendicularX);
+        const int startRightY = lroundf(startY - perpendicularY);
+        const int endLeftX = lroundf(endX + perpendicularX);
+        const int endLeftY = lroundf(endY + perpendicularY);
+        const int endRightX = lroundf(endX - perpendicularX);
+        const int endRightY = lroundf(endY - perpendicularY);
+        // Join the rounded ends with a filled quadrilateral
+        M5.Display.fillTriangle(
+            startLeftX, startLeftY,
+            startRightX, startRightY,
+            endLeftX, endLeftY,
+            TFT_WHITE);
+        M5.Display.fillTriangle(
+            startRightX, startRightY,
+            endRightX, endRightY,
+            endLeftX, endLeftY,
+            TFT_WHITE);
+        const int capRadius = static_cast<int>(lroundf(radius));
+        M5.Display.fillCircle(
+            lroundf(startX), lroundf(startY), capRadius, TFT_WHITE);
+        M5.Display.fillCircle(
+            lroundf(endX), lroundf(endY), capRadius, TFT_WHITE);
+    }
+
+    // Detect eye shape, rotation, lid, or brow changes that require a redraw
     bool eyeGeometryChanged(const EyePose& from, const EyePose& to) {
         const int fromX = static_cast<int>(from.centerX - from.width / 2.0f);
         const int toX = static_cast<int>(to.centerX - to.width / 2.0f);
@@ -196,7 +258,8 @@ namespace {
                from.centerY != to.centerY ||
                from.browY != to.browY ||
                from.browTilt != to.browTilt ||
-               from.browOpacity != to.browOpacity;
+               from.browOpacity != to.browOpacity ||
+               from.angle != to.angle;
     }
 }
 
@@ -371,9 +434,10 @@ void MimoFace::showSurprised(uint32_t nowMs) {
 }
 
 void MimoFace::showListening(uint32_t nowMs) {
-    // Create a subtle listening pose from the idle geometry
-    const FacePose listeningPose =
-        makeSquintPose(idlePose_, 1.04f, 1.03f, -3.0f);
+    // Create a subtle listening pose with tilted eye geometry
+    FacePose listeningPose = makeSquintPose(idlePose_, 1.04f, 1.03f, -3.0f);
+    listeningPose.leftEye.angle = -12.0f;
+    listeningPose.rightEye.angle = 12.0f;
     setBaseExpression(BaseExpression::Listening, listeningPose, nowMs);
 }
 
@@ -408,14 +472,18 @@ void MimoFace::drawFace(const FacePose& pose) {
     drawEye(pose.rightEye);
 }
 
-// Convert center-based geometry, then render the eye, lids, and brow
+// Render the eye, lids, and brow from the center-based pose
 void MimoFace::drawEye(const EyePose& eye) {
     const int x = static_cast<int>(eye.centerX - eye.width / 2.0f);
     const int y = static_cast<int>(eye.centerY - eye.height / 2.0f);
     const int width = static_cast<int>(eye.width);
     const int height = static_cast<int>(eye.height);
     const int radius = static_cast<int>(eye.radius);
-    M5.Display.fillRoundRect(x, y, width, height, radius, TFT_WHITE);
+    if (canRotateEye(eye)) {
+        drawRotatedEye(eye);
+    } else {
+        M5.Display.fillRoundRect(x, y, width, height, radius, TFT_WHITE);
+    }
     // Render lid closure and upper-lid tilt as black display coverage
     const int upperCover = lidCoverPixels(eye.upperLid, eye.height);
     if (upperCover > 0) {
@@ -472,7 +540,37 @@ void MimoFace::clearEye(const EyePose& eye) {
     const int y = static_cast<int>(eye.centerY - eye.height / 2.0f);
     const int width = static_cast<int>(eye.width);
     const int height = static_cast<int>(eye.height);
-    M5.Display.fillRect(x, y, width, height, TFT_BLACK);
+    // Clear the padded bounds of a rotated eye before drawing its new pose
+    if (canRotateEye(eye)) {
+        const float radians = eye.angle * kPi / 180.0f;
+        const float halfWidth = eye.width / 2.0f;
+        const float halfHeight = eye.height / 2.0f;
+        // Find the axis-aligned bounds of the rotated eye
+        const float rotatedHalfWidth =
+            fabsf(cosf(radians)) * halfWidth +
+            fabsf(sinf(radians)) * halfHeight;
+        const float rotatedHalfHeight =
+            fabsf(sinf(radians)) * halfWidth +
+            fabsf(cosf(radians)) * halfHeight;
+        // Leave a margin around the rotated outline when clearing pixels
+        const int padding = 4;
+        const int left = static_cast<int>(
+            floorf(eye.centerX - rotatedHalfWidth)) - padding;
+        const int top = static_cast<int>(
+            floorf(eye.centerY - rotatedHalfHeight)) - padding;
+        const int right = static_cast<int>(
+            ceilf(eye.centerX + rotatedHalfWidth)) + padding;
+        const int bottom = static_cast<int>(
+            ceilf(eye.centerY + rotatedHalfHeight)) + padding;
+        M5.Display.fillRect(
+            left,
+            top,
+            right - left + 1,
+            bottom - top + 1,
+            TFT_BLACK);
+    } else {
+        M5.Display.fillRect(x, y, width, height, TFT_BLACK);
+    }
     if (clampUnit(eye.browOpacity) > 0.01f) {
         const BrowGeometry brow = makeBrowGeometry(eye);
         const int left = brow.x1 < brow.x2 ? brow.x1 : brow.x2;
