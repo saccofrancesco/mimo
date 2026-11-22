@@ -1003,6 +1003,35 @@ void MimoFace::drawEye(const EyePose &eye) {
     }
 }
 
+void MimoFace::drawDizzySpiral(const EyePose &eye, uint32_t nowMs,
+                               int8_t side) {
+    constexpr uint32_t kSpiralRotationPeriodMs = 3200;
+    constexpr int kSpiralSegments = 28;
+    const float rotationPhase = (nowMs % kSpiralRotationPeriodMs) *
+                                (2.0f * kPi / kSpiralRotationPeriodMs) * side;
+    const float eyeRotation = eye.angle * kPi / 180.0f;
+    const float radiusX = eye.width * 0.31f;
+    const float radiusY = eye.height * 0.31f;
+    const float thickness =
+        (eye.width < eye.height ? eye.width : eye.height) * 0.065f;
+
+    float previousX = eye.centerX + radiusX * cosf(rotationPhase + eyeRotation);
+    float previousY = eye.centerY + radiusY * sinf(rotationPhase + eyeRotation);
+    for (int segment = 1; segment <= kSpiralSegments; ++segment) {
+        const float progress = segment / static_cast<float>(kSpiralSegments);
+        const float radiusScale = 1.0f - progress * 0.84f;
+        const float angle = rotationPhase + eyeRotation + progress * 4.0f * kPi;
+        const float x = eye.centerX + radiusX * radiusScale * cosf(angle);
+        const float y = eye.centerY + radiusY * radiusScale * sinf(angle);
+        M5.Display.drawWideLine(previousX, previousY, x, y, thickness,
+                                TFT_BLACK);
+        previousX = x;
+        previousY = y;
+    }
+    M5.Display.fillCircle(eye.centerX, eye.centerY, thickness * 0.65f,
+                          TFT_WHITE);
+}
+
 void MimoFace::clearEye(const EyePose &eye) {
     const int x = static_cast<int>(eye.centerX - eye.width / 2.0f);
     const int y = static_cast<int>(eye.centerY - eye.height / 2.0f);
@@ -1265,10 +1294,15 @@ void MimoFace::update(uint32_t nowMs) {
     nextPose.leftEye.centerY += gazeOffsetY;
     nextPose.rightEye.centerY += gazeOffsetY;
 
-    // Skip drawing unless pixel rounding changes the eye or its lid coverage
+    // Animate spirals more slowly than the main face to limit display writes.
+    const bool dizzyActive =
+        sequenceActive_ && activeKeyframes_ == dizzyKeyframes_;
+    const bool spiralFrameDue =
+        dizzyActive && nowMs - lastDizzyPatternFrameMs_ >= 32;
+    // Skip ordinary frames unless pixel rounding changes eye geometry.
     const bool poseChanged =
         eyeGeometryChanged(pose_.leftEye, nextPose.leftEye) ||
-        eyeGeometryChanged(pose_.rightEye, nextPose.rightEye);
+        eyeGeometryChanged(pose_.rightEye, nextPose.rightEye) || spiralFrameDue;
     if (poseChanged) {
         // Measure the time spent updating the display for this frame
         const uint32_t renderStartedUs = micros();
@@ -1278,6 +1312,11 @@ void MimoFace::update(uint32_t nowMs) {
         pose_ = nextPose;
         drawEye(pose_.leftEye);
         drawEye(pose_.rightEye);
+        if (dizzyActive) {
+            drawDizzySpiral(pose_.leftEye, nowMs, -1);
+            drawDizzySpiral(pose_.rightEye, nowMs, 1);
+            lastDizzyPatternFrameMs_ = nowMs;
+        }
         M5.Display.endWrite();
         const uint32_t renderTimeUs = micros() - renderStartedUs;
         ++drawCount_;
