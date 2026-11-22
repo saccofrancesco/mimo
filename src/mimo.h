@@ -92,6 +92,10 @@ public:
     // Start the dizzy expression keyframe sequence
     void showDizzy(uint32_t nowMs);
 
+    // Browse forward or backward through all expression types
+    void showNext(uint32_t nowMs);
+    void showPrevious(uint32_t nowMs);
+
     // Select the listening expression
     void showListening(uint32_t nowMs);
 
@@ -138,6 +142,7 @@ private:
     PlaybackMode playbackMode_;  // End-of-sequence behavior
     int8_t playbackDirection_;  // Direction through ping-pong keyframes
     bool returnToBaseAfterSequence_;  // Return to base after the sequence
+    uint8_t browseIndex_;  // Current position in the expression browse order
 
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
@@ -167,4 +172,7 @@ private:
         BaseExpression expression,
         const FacePose& targetPose,
         uint32_t nowMs);
+
+    // Dispatch an expression from the shared browse order
+    void showExpressionAt(uint8_t index, uint32_t nowMs);
 };
