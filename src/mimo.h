@@ -17,13 +17,13 @@ struct FacePose {
     EyePose rightEye;
 };
 
-// Renders Mimo's face with a breathing animation and periodic blinks
+// Renders Mimo's breathing and blink animations and tracks display performance
 class MimoFace {
 public:
     // Draw the initial pose and initialize the animation timers
     void begin();
 
-    // Advance the face animations using milliseconds since startup
+    // Advance animations and collect metrics using uptime in milliseconds
     void update(uint32_t nowMs);
 
 private:
@@ -33,9 +33,11 @@ private:
     uint32_t blinkStartedAtMs_;  // Start time of the active blink
     uint32_t lastFrameMs_;  // Time the previous frame was drawn
     bool blinkActive_;  // True while the eyes are closing or opening
-    uint32_t blinkFrameCount_;  // Frames rendered in the current blink
-    uint32_t blinkRenderTimeTotalUs_;  // Total display-write time
-    uint32_t blinkRenderTimeMaxUs_;  // Longest display-write time
+    uint32_t metricsWindowStartedMs_;  // Start of the current metrics window
+    uint32_t scheduledFrameCount_;  // Updates counted in the current window
+    uint32_t drawCount_;  // Display draws completed during the current window
+    uint32_t totalRenderTimeUs_;  // Total display-write time in this window
+    uint32_t maximumRenderTimeUs_;  // Longest display-write time in the window
 
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
