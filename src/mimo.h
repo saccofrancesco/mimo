@@ -17,11 +17,19 @@ struct FacePose {
     EyePose rightEye;
 };
 
+// Curves that control how a pose moves during a transition
+enum class Easing : uint8_t {
+    Smooth,  // Smooth acceleration and deceleration
+    Snappy,  // Quick start with a gentle finish
+    Spring,  // Damped overshoot before settling at the target
+};
+
 // One face pose and its timing within an expression sequence
 struct Keyframe {
     FacePose pose;  // Pose to reach for this keyframe
     uint32_t transitionMs;  // Time to transition to this pose, in milliseconds
     uint32_t holdMs;  // Time to hold this pose, in milliseconds
+    Easing easing;  // Curve used to reach this pose
 };
 
 // Persistent expressions used as the base for temporary keyframe sequences
@@ -66,6 +74,7 @@ private:
     uint32_t transitionStartedAtMs_;  // Start time of the active transition
     uint32_t transitionDurationMs_;  // Duration of the active transition
     bool transitionActive_;  // Whether an expression transition is in progress
+    Easing transitionEasing_;  // Curve used by the active transition
     uint32_t nextBlinkAtMs_;  // Next blink deadline, in milliseconds
     uint32_t blinkStartedAtMs_;  // Start time of the active blink
     uint32_t lastFrameMs_;  // Time the previous frame was drawn
@@ -97,7 +106,8 @@ private:
     void transitionTo(
         const FacePose& targetPose,
         uint32_t nowMs,
-        uint32_t durationMs);
+        uint32_t durationMs,
+        Easing easing = Easing::Smooth);
     // Play keyframes and optionally return to the base expression when finished
     void playKeyframes(
         const Keyframe* keyframes,
