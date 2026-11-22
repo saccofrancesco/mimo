@@ -178,6 +178,12 @@ private:
     float shakeOffsetY_;  // Current vertical shake offset
     float shakeVelocityX_;  // Horizontal shake spring velocity
     float shakeVelocityY_;  // Vertical shake spring velocity
+    float headYaw_;  // Current horizontal head turn in degrees
+    float headPitch_;  // Current vertical head tilt in degrees
+    float headRoll_;  // Current side-to-side head tilt in degrees
+    float headYawVelocity_;  // Horizontal head spring velocity
+    float headPitchVelocity_;  // Vertical head spring velocity
+    float headRollVelocity_;  // Roll spring velocity
     bool touchActive_;  // Touch gaze takes priority over device tilt
 
     // Render both eyes from the supplied pose
