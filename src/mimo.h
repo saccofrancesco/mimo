@@ -92,6 +92,12 @@ public:
     // Start the dizzy expression keyframe sequence
     void showDizzy(uint32_t nowMs);
 
+    // Keep the dizzy sequence looping until the caller resumes the base pose
+    void showDizzyLoop(uint32_t nowMs);
+
+    // Resume the persistent base expression after a looping reaction
+    void resumeBaseExpression(uint32_t nowMs);
+
     // Browse forward or backward through all expression types
     void showNext(uint32_t nowMs);
     void showPrevious(uint32_t nowMs);
@@ -104,6 +110,9 @@ public:
 
     // Set the gaze destination from normalized device tilt
     void setTiltTarget(float normalizedX, float normalizedY);
+
+    // Add short-lived face motion from normalized shake acceleration
+    void setShakeTarget(float normalizedX, float normalizedY, float intensity);
 
     // Select the listening expression
     void showListening(uint32_t nowMs);
@@ -160,6 +169,12 @@ private:
     float touchVelocityY_;  // Vertical gaze spring velocity
     float tiltTargetX_;  // Horizontal gaze destination from device tilt
     float tiltTargetY_;  // Vertical gaze destination from device tilt
+    float shakeTargetX_;  // Horizontal face impulse from device movement
+    float shakeTargetY_;  // Vertical face impulse from device movement
+    float shakeOffsetX_;  // Current horizontal shake offset
+    float shakeOffsetY_;  // Current vertical shake offset
+    float shakeVelocityX_;  // Horizontal shake spring velocity
+    float shakeVelocityY_;  // Vertical shake spring velocity
     bool touchActive_;  // Touch gaze takes priority over device tilt
 
     // Render both eyes from the supplied pose
@@ -190,6 +205,10 @@ private:
         BaseExpression expression,
         const FacePose& targetPose,
         uint32_t nowMs);
+
+    // Build and play the dizzy sequence once or continuously
+    void startDizzySequence(uint32_t nowMs, PlaybackMode playbackMode,
+                            bool returnToBase);
 
     // Dispatch an expression from the shared browse order
     void showExpressionAt(uint8_t index, uint32_t nowMs);
