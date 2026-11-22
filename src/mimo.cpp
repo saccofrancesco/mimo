@@ -16,7 +16,7 @@ namespace {
     constexpr float kPi = 3.14159265f;
     // Report update and rendering metrics at this interval
     constexpr uint32_t kMetricsWindowMs = 5000;
-    // Happy and idle expressions use the same transition duration
+    // Base expression changes use the same transition duration
     constexpr uint32_t kExpressionTransitionMs = 280;
     // Apply squint dimensions and a vertical offset to a copy of an eye pose
     EyePose makeSquintEye(
@@ -131,6 +131,8 @@ void MimoFace::begin() {
     // Reuse the open-eye pose as the source for every blink frame
     basePose_ = pose_;
     idlePose_ = pose_;
+    activeBasePose_ = idlePose_;
+    activeBaseExpression_ = BaseExpression::Idle;
     transitionFromPose_ = pose_;
     transitionTargetPose_ = pose_;
     transitionStartedAtMs_ = 0;
@@ -141,7 +143,7 @@ void MimoFace::begin() {
     activeKeyframeIndex_ = 0;
     keyframeHoldUntilMs_ = 0;
     sequenceActive_ = false;
-    returnToIdleAfterSequence_ = false;
+    returnToBaseAfterSequence_ = false;
     blinkActive_ = false;
     blinkStartedAtMs_ = 0;
     lastFrameMs_ = millis();
@@ -156,6 +158,20 @@ void MimoFace::begin() {
     // Clear the background before drawing the initial pose
     M5.Display.fillScreen(TFT_BLACK);
     drawFace(pose_);
+}
+
+// Select a persistent expression and transition to its pose
+void MimoFace::setBaseExpression(
+    BaseExpression expression,
+    const FacePose& targetPose,
+    uint32_t nowMs) {
+    sequenceActive_ = false;
+    activeKeyframes_ = nullptr;
+    activeKeyframeCount_ = 0;
+    returnToBaseAfterSequence_ = false;
+    activeBaseExpression_ = expression;
+    activeBasePose_ = targetPose;
+    transitionTo(activeBasePose_, nowMs, kExpressionTransitionMs);
 }
 
 // Save the starting pose, target pose, and timing for an expression change
@@ -178,7 +194,7 @@ void MimoFace::playKeyframes(
     const Keyframe* keyframes,
     uint8_t keyframeCount,
     uint32_t nowMs,
-    bool returnToIdle) {
+    bool returnToBase) {
     // Ignore sequences without any poses
     if (keyframes == nullptr || keyframeCount == 0) {
         return;
@@ -190,7 +206,7 @@ void MimoFace::playKeyframes(
     activeKeyframeIndex_ = 0;
     keyframeHoldUntilMs_ = 0;
     sequenceActive_ = true;
-    returnToIdleAfterSequence_ = returnToIdle;
+    returnToBaseAfterSequence_ = returnToBase;
     transitionTo(
         activeKeyframes_[0].pose,
         nowMs,
@@ -199,14 +215,10 @@ void MimoFace::playKeyframes(
 
 // Request a transition back to the default face pose
 void MimoFace::showIdle(uint32_t nowMs) {
-    sequenceActive_ = false;
-    activeKeyframes_ = nullptr;
-    activeKeyframeCount_ = 0;
-    returnToIdleAfterSequence_ = false;
-    transitionTo(idlePose_, nowMs, kExpressionTransitionMs);
+    setBaseExpression(BaseExpression::Idle, idlePose_, nowMs);
 }
 
-// Build and request the happy expression from the default face pose
+// Build the happy keyframes from the idle pose
 void MimoFace::showHappy(uint32_t nowMs) {
     // Build the timed poses that make up the happy expression sequence
     happyKeyframes_[0] = Keyframe{
@@ -228,7 +240,7 @@ void MimoFace::showHappy(uint32_t nowMs) {
 }
 
 void MimoFace::showSurprised(uint32_t nowMs) {
-    // Build the poses and start the surprised expression sequence
+    // Build surprised keyframes from idle geometry and start the sequence
     surprisedKeyframes_[0] = Keyframe{
         makeSquintPose(idlePose_, 0.95f, 0.78f, 4.0f),
         90,
@@ -240,6 +252,25 @@ void MimoFace::showSurprised(uint32_t nowMs) {
         350,
     };
     playKeyframes(surprisedKeyframes_, 2, nowMs, true);
+}
+
+void MimoFace::showListening(uint32_t nowMs) {
+    // Create a subtle listening pose from the idle geometry
+    const FacePose listeningPose =
+        makeSquintPose(idlePose_, 1.04f, 1.03f, -3.0f);
+    setBaseExpression(BaseExpression::Listening, listeningPose, nowMs);
+}
+
+void MimoFace::showThinking(uint32_t nowMs) {
+    // Adjust each eye independently to create the thinking pose
+    FacePose thinkingPose = idlePose_;
+    thinkingPose.leftEye =
+        makeSquintEye(idlePose_.leftEye, 0.88f, 0.86f, -6.0f);
+    thinkingPose.rightEye =
+        makeSquintEye(idlePose_.rightEye, 1.06f, 0.94f, -2.0f);
+    thinkingPose.leftEye.centerX += 5.0f;
+    thinkingPose.rightEye.centerX += 5.0f;
+    setBaseExpression(BaseExpression::Thinking, thinkingPose, nowMs);
 }
 
 // Draw both eyes using the supplied face pose
@@ -314,10 +345,13 @@ void MimoFace::update(uint32_t nowMs) {
                 sequenceActive_ = false;
                 activeKeyframes_ = nullptr;
                 activeKeyframeCount_ = 0;
-                // Return to idle only when the sequence requests it
-                if (returnToIdleAfterSequence_) {
-                    returnToIdleAfterSequence_ = false;
-                    transitionTo(idlePose_, nowMs, kExpressionTransitionMs);
+                const bool shouldReturnToBase = returnToBaseAfterSequence_;
+                returnToBaseAfterSequence_ = false;
+                if (shouldReturnToBase) {
+                    transitionTo(
+                        activeBasePose_,
+                        nowMs,
+                        kExpressionTransitionMs);
                 }
             }
         }
