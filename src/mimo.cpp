@@ -27,6 +27,8 @@ namespace {
         EyePose eye = source;
         eye.width *= widthScale;
         eye.height *= heightScale;
+        // Keep the brow's vertical offset proportional to the resized eye
+        eye.browY *= heightScale;
         eye.centerY += verticalOffset;
         const float halfWidth = eye.width / 2.0f;
         const float halfHeight = eye.height / 2.0f;
@@ -95,6 +97,13 @@ EyePose interpolateEyePose(
         mixValue(from.width, to.width, amount),
         mixValue(from.height, to.height, amount),
         mixValue(from.radius, to.radius, amount),
+        mixValue(from.upperLid, to.upperLid, amount),
+        mixValue(from.upperLidTilt, to.upperLidTilt, amount),
+        mixValue(from.lowerLid, to.lowerLid, amount),
+        mixValue(from.browY, to.browY, amount),
+        mixValue(from.browTilt, to.browTilt, amount),
+        mixValue(from.browOpacity, to.browOpacity, amount),
+        mixValue(from.angle, to.angle, amount),
     };
 }
 
@@ -145,6 +154,13 @@ void MimoFace::begin() {
         static_cast<float>(eyeWidth),
         static_cast<float>(eyeHeight),
         static_cast<float>(radius),
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
     };
     pose_.rightEye = EyePose{
         rightX + eyeWidth / 2.0f,
@@ -152,6 +168,13 @@ void MimoFace::begin() {
         static_cast<float>(eyeWidth),
         static_cast<float>(eyeHeight),
         static_cast<float>(radius),
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
     };
     // Reuse the open-eye pose as the source for every blink frame
     basePose_ = pose_;
