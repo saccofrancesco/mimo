@@ -12,7 +12,7 @@ struct EyePose {
     float upperLid;  // Upper-lid closure amount
     float upperLidTilt;  // Upper-lid tilt
     float lowerLid;  // Lower-lid closure amount
-    float browY;  // Brow vertical offset from the eye center
+    float browY;  // Brow offset from the eye center in display pixels
     float browTilt;  // Brow tilt
     float browOpacity;  // Brow opacity
     float angle;  // Eye rotation angle
@@ -103,10 +103,10 @@ private:
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
 
-    // Render one eye from its center-based geometry and lid coverage
+    // Render one eye from its geometry, lid pose, and brow pose
     void drawEye(const EyePose& eye);
 
-    // Erase one eye's current rectangle before drawing its updated height
+    // Erase the eye rectangle and visible brow stroke before redrawing
     void clearEye(const EyePose& eye);
 
     // Set the transition target and timing for an expression change
