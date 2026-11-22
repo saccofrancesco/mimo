@@ -414,6 +414,7 @@ void MimoFace::begin() {
     drawCount_ = 0;
     totalRenderTimeUs_ = 0;
     maximumRenderTimeUs_ = 0;
+    lastDizzyPatternFrameMs_ = 0;
     // Set the first blink deadline after a short startup pause
     nextBlinkAtMs_ = millis() + kBlinkFirstDelayMs;
     // Clear the background before drawing the initial pose
@@ -693,6 +694,8 @@ void MimoFace::startDizzySequence(uint32_t nowMs, PlaybackMode playbackMode,
                                   bool returnToBase) {
     browseIndex_ = 11;
     FacePose first = makeSquintPose(idlePose_, 1.55f, 1.55f, -3.0f);
+    first.leftEye.height = first.leftEye.width;
+    first.rightEye.height = first.rightEye.width;
     first.leftEye.radius = first.leftEye.width / 2.0f;
     first.rightEye.radius = first.rightEye.width / 2.0f;
     FacePose second = first;
@@ -700,6 +703,10 @@ void MimoFace::startDizzySequence(uint32_t nowMs, PlaybackMode playbackMode,
     second.rightEye.centerY -= 12.0f;
     second.leftEye.width *= 0.92f;
     second.rightEye.width *= 1.08f;
+    second.leftEye.height = second.leftEye.width;
+    second.rightEye.height = second.rightEye.width;
+    second.leftEye.radius = second.leftEye.width / 2.0f;
+    second.rightEye.radius = second.rightEye.width / 2.0f;
     FacePose settle = first;
     settle.leftEye.centerY -= 6.0f;
     settle.rightEye.centerY += 6.0f;
