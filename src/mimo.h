@@ -142,6 +142,7 @@ private:
     uint32_t drawCount_;  // Display draws completed during the current window
     uint32_t totalRenderTimeUs_;  // Total display-write time in this window
     uint32_t maximumRenderTimeUs_;  // Longest display-write time in the window
+    uint32_t lastDizzyPatternFrameMs_;  // Last animated spiral redraw time
     Keyframe happyKeyframes_[3];  // Timed poses in the happy sequence
     Keyframe surprisedKeyframes_[2];  // Poses for the surprised expression
     Keyframe excitedKeyframes_[4];  // Poses for the excited reaction
@@ -191,6 +192,9 @@ private:
 
     // Render the eye, lids, and brow from the center-based pose
     void drawEye(const EyePose& eye);
+
+    // Draw the moving dark spiral used by the dizzy expression
+    void drawDizzySpiral(const EyePose& eye, uint32_t nowMs, int8_t side);
 
     // Erase previous eye pixels and the visible brow stroke before redrawing
     void clearEye(const EyePose& eye);
