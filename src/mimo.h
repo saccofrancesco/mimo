@@ -66,3 +66,10 @@ private:
         uint32_t nowMs,
         uint32_t durationMs);
 };
+
+// One face pose and its timing within an expression sequence
+struct Keyframe {
+    FacePose pose;  // Pose to reach for this keyframe
+    uint32_t transitionMs;  // Time to transition to this pose, in milliseconds
+    uint32_t holdMs;  // Time to hold this pose, in milliseconds
+};
