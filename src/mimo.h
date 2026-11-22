@@ -103,7 +103,7 @@ private:
     // Render both eyes from the supplied pose
     void drawFace(const FacePose& pose);
 
-    // Render one eye from its center-based geometry
+    // Render one eye from its center-based geometry and lid coverage
     void drawEye(const EyePose& eye);
 
     // Erase one eye's current rectangle before drawing its updated height
