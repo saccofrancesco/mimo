@@ -13,6 +13,8 @@ constexpr uint8_t kVibrationPwmRegister = 0x1B;
 constexpr uint32_t kIoeBusFrequency = M5IOE1_I2C_FREQ_100K;
 constexpr uint32_t kDiagnosticRefreshIntervalMs = 100;
 constexpr uint32_t kImuInteractionIntervalMs = 20;
+constexpr uint32_t kPowerStatusPollIntervalMs = 250;
+constexpr uint32_t kChargingLevelRefreshIntervalMs = 15000;
 constexpr uint32_t kShakeReleaseDelayMs = 650;
 constexpr uint32_t kShakeSequenceTimeoutMs = 1500;
 constexpr uint32_t kShakeMaximumSwingGapMs = 480;
@@ -20,7 +22,9 @@ constexpr uint32_t kShakeMinimumSwingGapMs = 90;
 constexpr float kStrongShakeAxisDelta = 0.32f;
 constexpr float kStrongShakeJerk = 0.50f;
 constexpr uint8_t kRequiredShakeSwings = 4;
+constexpr uint8_t kPowerStateDebounceSamples = 3;
 constexpr uint16_t kImuCalibrationSamples = 30;
+constexpr int16_t kExternalPowerMinimumMv = 4000;
 constexpr int16_t kGestureDirectionLockPx = 12;
 constexpr int16_t kGestureCommitPx = 52;
 constexpr uint16_t kSwipeTransitionMs = 160;
@@ -35,6 +39,8 @@ bool diagnosticToggleLatched = false;
 uint32_t vibrationStopsAtMs = 0;
 uint32_t lastDiagnosticRefreshMs = 0;
 uint32_t lastImuInteractionMs = 0;
+uint32_t lastPowerStatusPollMs = 0;
+uint32_t lastChargingLevelRefreshMs = 0;
 uint32_t shakeQuietStartedMs = 0;
 uint16_t imuCalibrationCount = 0;
 float filteredAccelX = 0.0f;
@@ -46,6 +52,10 @@ float previousAccelY = 0.0f;
 float previousAccelZ = 0.0f;
 float shakeEnergy = 0.0f;
 bool shakeReactionActive = false;
+bool powerStateInitialized = false;
+bool externalPowerConnected = false;
+bool externalPowerCandidate = false;
+uint8_t powerCandidateSamples = 0;
 uint8_t shakeSwingCount = 0;
 int8_t previousShakeDirection = 0;
 uint32_t shakeSequenceStartedMs = 0;
@@ -162,6 +172,57 @@ void setupVibration() {
         // write/readback/ GPIO-mode sequence that can stall an animation frame.
         vibrationReady =
             ioe.setPwmDuty12bit(M5IOE1_PWM_CH1, 0, false, true) == M5IOE1_OK;
+    }
+}
+
+void handleChargingState(uint32_t nowMs) {
+    if (nowMs - lastPowerStatusPollMs < kPowerStatusPollIntervalMs)
+        return;
+    lastPowerStatusPollMs = nowMs;
+
+    const int16_t vbusMillivolts = M5.Power.getVBUSVoltage();
+    if (vbusMillivolts < 0)
+        return;
+    const bool connected = vbusMillivolts >= kExternalPowerMinimumMv;
+    if (powerCandidateSamples == 0 || connected != externalPowerCandidate) {
+        externalPowerCandidate = connected;
+        powerCandidateSamples = 1;
+        return;
+    }
+    if (powerCandidateSamples < kPowerStateDebounceSamples)
+        ++powerCandidateSamples;
+    if (powerCandidateSamples < kPowerStateDebounceSamples)
+        return;
+
+    if (!powerStateInitialized) {
+        powerStateInitialized = true;
+        externalPowerConnected = connected;
+        lastChargingLevelRefreshMs = nowMs;
+        if (externalPowerConnected) {
+            const int32_t level = M5.Power.getBatteryLevel();
+            mimoFace.setCharging(true, level, nowMs);
+            Serial.printf("External power detected: %dmV battery=%ld%%\n",
+                          vbusMillivolts, static_cast<long>(level));
+        }
+        return;
+    }
+
+    if (connected != externalPowerConnected) {
+        externalPowerConnected = connected;
+        const int32_t level = M5.Power.getBatteryLevel();
+        mimoFace.setCharging(externalPowerConnected, level, nowMs);
+        lastChargingLevelRefreshMs = nowMs;
+        Serial.printf("External power %s: %dmV battery=%ld%%\n",
+                      externalPowerConnected ? "connected" : "disconnected",
+                      vbusMillivolts, static_cast<long>(level));
+        return;
+    }
+
+    if (externalPowerConnected &&
+        nowMs - lastChargingLevelRefreshMs >=
+            kChargingLevelRefreshIntervalMs) {
+        lastChargingLevelRefreshMs = nowMs;
+        mimoFace.setCharging(true, M5.Power.getBatteryLevel(), nowMs);
     }
 }
 
@@ -513,6 +574,7 @@ void loop() {
     M5.update();
     const uint32_t nowMs = millis();
     updateVibration(nowMs);
+    handleChargingState(nowMs);
     handleDiagnosticToggle();
 
     if (diagnosticMode) {
