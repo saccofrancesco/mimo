@@ -13,6 +13,7 @@ constexpr float kPi = 3.14159265358979323846f;
 constexpr float kDesignSize = 1000.0f;
 constexpr uint32_t kFrameIntervalUs = 16667;
 constexpr uint32_t kMetricsReportIntervalMs = 5000;
+constexpr uint16_t kDoubleBlinkGapMs = 120;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // One fast grayscale coverage step softens the high-contrast silhouette
@@ -949,9 +950,17 @@ void MimoFace::invalidate() {
 void MimoFace::scheduleNextBlink(uint32_t nowMs, bool useInitialDelay) {
     const BlinkSettings &blink = spec(targetExpression_).blink;
     blinkStartedMs_ = 0;
+    secondBlinkPending_ = false;
     if (!blink.enabled) {
         nextBlinkAtMs_ = 0;
         return;
+    }
+
+    // Alternate single and double blinks while idle. Expressions retain their
+    // own blink cadence so a reaction is not interrupted by the idle accent.
+    if (targetExpression_ == ExpressionId::Idle) {
+        secondBlinkPending_ = nextIdleBlinkIsDouble_;
+        nextIdleBlinkIsDouble_ = !nextIdleBlinkIsDouble_;
     }
 
     uint32_t delayMs = blink.initialDelayMs;
@@ -978,7 +987,13 @@ float MimoFace::blinkScale(uint32_t nowMs) {
     const uint32_t elapsed = nowMs - blinkStartedMs_;
     const uint32_t durationMs = blink.closeMs + blink.openMs;
     if (durationMs == 0 || elapsed >= durationMs) {
-        scheduleNextBlink(nowMs, false);
+        if (secondBlinkPending_) {
+            blinkStartedMs_ = 0;
+            secondBlinkPending_ = false;
+            nextBlinkAtMs_ = nowMs + kDoubleBlinkGapMs;
+        } else {
+            scheduleNextBlink(nowMs, false);
+        }
         return 1.0f;
     }
     constexpr float kClosedScale = 0.08f;
