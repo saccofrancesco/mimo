@@ -115,6 +115,7 @@ class MimoFace {
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
     void showBattery(int32_t percentage, uint32_t nowMs,
                      uint16_t durationMs = 3200);
+    void setCharging(bool charging, int32_t percentage, uint32_t nowMs);
     void invalidate();
 
     ExpressionId activeExpression() const { return targetExpression_; }
@@ -161,7 +162,7 @@ class MimoFace {
                              int8_t side, uint32_t nowMs);
     void drawDizzyLightning(const EyePose &eye, float centerX, float centerY,
                             int8_t side, uint32_t nowMs);
-    void drawBatteryStatus(const DirtyRect &bounds) const;
+    void drawBatteryStatus(const DirtyRect &bounds, uint32_t nowMs) const;
     DirtyRect eyeBounds(const EyePose &eye, float centerX, float centerY,
                         float blink) const;
     DirtyRect batteryBounds(float reveal) const;
@@ -202,6 +203,7 @@ class MimoFace {
     int16_t batteryLevel_ = -1;
     uint32_t batteryVisibleUntilMs_ = 0;
     float batteryRevealWeight_ = 0.0f;
+    bool batteryCharging_ = false;
     bool touchActive_ = false;
     float touchTargetX_ = 0.0f;
     float touchTargetY_ = 0.0f;
