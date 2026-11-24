@@ -950,6 +950,28 @@ void MimoFace::showBattery(int32_t percentage, uint32_t nowMs,
     forceRender_ = true;
 }
 
+void MimoFace::setCharging(bool charging, int32_t percentage,
+                           uint32_t nowMs) {
+    if (!ready_)
+        return;
+
+    batteryLevel_ = static_cast<int16_t>(
+        std::max<int32_t>(-1, std::min<int32_t>(100, percentage)));
+    if (charging == batteryCharging_) {
+        forceRender_ = true;
+        return;
+    }
+
+    batteryCharging_ = charging;
+    if (batteryCharging_) {
+        batteryVisibleUntilMs_ = 0;
+        play(ExpressionId::Excited, nowMs, PlaybackMode::Once, true, 140);
+    } else {
+        batteryVisibleUntilMs_ = nowMs + 3200;
+    }
+    forceRender_ = true;
+}
+
 void MimoFace::updateInteraction(uint32_t nowMs) {
     if (lastInteractionUpdateMs_ == 0) {
         lastInteractionUpdateMs_ = nowMs;
@@ -1055,7 +1077,8 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
         std::min(1.0f, elapsedSeconds * (touchActive_ ? 8.0f : 3.5f));
 
     const bool batteryVisible =
-        batteryVisibleUntilMs_ != 0 && !reached(nowMs, batteryVisibleUntilMs_);
+        batteryCharging_ || (batteryVisibleUntilMs_ != 0 &&
+                             !reached(nowMs, batteryVisibleUntilMs_));
     const float batteryTarget = batteryVisible ? 1.0f : 0.0f;
     batteryRevealWeight_ +=
         (batteryTarget - batteryRevealWeight_) *
@@ -1149,8 +1172,7 @@ bool MimoFace::hasActiveAmbientInteraction() const {
         sqrtf(normalizedTiltX * normalizedTiltX +
               normalizedTiltY * normalizedTiltY);
     return touchActive_ || swipeActive_ || tiltMagnitude > 0.12f ||
-           shakeIntensityTarget_ > 0.08f || batteryVisibleUntilMs_ != 0 ||
-           batteryRevealWeight_ > 0.01f;
+           shakeIntensityTarget_ > 0.08f;
 }
 
 void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
@@ -1466,7 +1488,8 @@ MimoFace::DirtyRect MimoFace::batteryBounds(float reveal) const {
             static_cast<int16_t>(bottom - top), true};
 }
 
-void MimoFace::drawBatteryStatus(const DirtyRect &bounds) const {
+void MimoFace::drawBatteryStatus(const DirtyRect &bounds,
+                                 uint32_t nowMs) const {
     if (!bounds.valid)
         return;
 
@@ -1481,14 +1504,16 @@ void MimoFace::drawBatteryStatus(const DirtyRect &bounds) const {
     if (width <= 0 || height <= 0)
         return;
 
-    const uint16_t accent = batteryLevel_ < 0     ? TFT_LIGHTGREY
+    const uint16_t accent = batteryCharging_      ? TFT_CYAN
+                            : batteryLevel_ < 0   ? TFT_LIGHTGREY
                             : batteryLevel_ <= 10 ? TFT_RED
                             : batteryLevel_ <= 20 ? TFT_ORANGE
                                                   : TFT_WHITE;
     const int radius = height / 2;
     M5.Display.fillRoundRect(left, top, width, height, radius,
                              kStatusBackground);
-    M5.Display.drawRoundRect(left, top, width, height, radius, kStatusBorder);
+    M5.Display.drawRoundRect(left, top, width, height, radius,
+                             batteryCharging_ ? accent : kStatusBorder);
 
     const int centerY = top + height / 2;
     const int iconWidth =
@@ -1519,6 +1544,27 @@ void MimoFace::drawBatteryStatus(const DirtyRect &bounds) const {
                 iconHeight - fillPadding * 2, std::max(1, iconRadius / 2),
                 accent);
         }
+    }
+
+    if (batteryCharging_) {
+        const int boltCenterX =
+            iconX + iconWidth + terminalWidth +
+            std::max(6, static_cast<int>(lroundf(15.0f * designScale)));
+        const int boltHalfHeight =
+            std::max(7, static_cast<int>(lroundf(17.0f * designScale)));
+        const int boltWidth =
+            std::max(4, static_cast<int>(lroundf(9.0f * designScale)));
+        const uint16_t boltColor =
+            (nowMs / 420) % 2 == 0 ? TFT_WHITE : TFT_CYAN;
+        M5.Display.fillTriangle(
+            boltCenterX + boltWidth / 2, centerY - boltHalfHeight,
+            boltCenterX - boltWidth, centerY + 1,
+            boltCenterX + 1, centerY + 1, boltColor);
+        M5.Display.fillTriangle(
+            boltCenterX - 1, centerY - 1,
+            boltCenterX + boltWidth, centerY - 1,
+            boltCenterX - boltWidth / 2, centerY + boltHalfHeight,
+            boltColor);
     }
 
     char percentage[8];
@@ -1698,7 +1744,7 @@ void MimoFace::render(uint32_t nowMs) {
         drawDizzyLightning(renderedPose.leftEye, centerX, centerY, -1, nowMs);
         drawDizzyLightning(renderedPose.rightEye, centerX, centerY, 1, nowMs);
     }
-    drawBatteryStatus(currentBatteryBounds);
+    drawBatteryStatus(currentBatteryBounds, nowMs);
     M5.Display.endWrite();
 
     previousLeftBounds_ = leftBounds;
