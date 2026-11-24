@@ -15,10 +15,10 @@ constexpr uint32_t kFrameIntervalUs = 16667;
 constexpr uint32_t kMetricsReportIntervalMs = 5000;
 constexpr uint16_t kDoubleBlinkGapMs = 120;
 constexpr uint16_t kObservingDurationMs = 2400;
-constexpr uint8_t kAmbientObservingWeight = 80;
-constexpr uint8_t kAmbientCuriousWeight = 10;
-constexpr uint8_t kAmbientHappyWeight = 7;
-constexpr uint8_t kAmbientSleepyWeight = 3;
+constexpr uint8_t kAmbientObservingWeight = 55;
+constexpr uint8_t kAmbientCuriousWeight = 22;
+constexpr uint8_t kAmbientHappyWeight = 17;
+constexpr uint8_t kAmbientSleepyWeight = 6;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // One fast grayscale coverage step softens the high-contrast silhouette
