@@ -113,6 +113,8 @@ class MimoFace {
     void setTiltTarget(float normalizedX, float normalizedY,
                        float motionLeadX = 0.0f, float motionLeadY = 0.0f);
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
+    void showBattery(int32_t percentage, uint32_t nowMs,
+                     uint16_t durationMs = 3200);
     void invalidate();
 
     ExpressionId activeExpression() const { return targetExpression_; }
@@ -159,8 +161,10 @@ class MimoFace {
                              int8_t side, uint32_t nowMs);
     void drawDizzyLightning(const EyePose &eye, float centerX, float centerY,
                             int8_t side, uint32_t nowMs);
+    void drawBatteryStatus(const DirtyRect &bounds) const;
     DirtyRect eyeBounds(const EyePose &eye, float centerX, float centerY,
                         float blink) const;
+    DirtyRect batteryBounds(float reveal) const;
     void clearDirtyRect(const DirtyRect &rect);
     float blinkScale(uint32_t nowMs);
     void recordRenderMetrics(uint32_t nowMs, uint32_t renderStartedUs,
@@ -195,6 +199,9 @@ class MimoFace {
     ExpressionId lastAmbientExpression_ = ExpressionId::Idle;
     bool observingMirrored_ = false;
     uint32_t observingStartedMs_ = 0;
+    int16_t batteryLevel_ = -1;
+    uint32_t batteryVisibleUntilMs_ = 0;
+    float batteryRevealWeight_ = 0.0f;
     bool touchActive_ = false;
     float touchTargetX_ = 0.0f;
     float touchTargetY_ = 0.0f;
@@ -242,4 +249,5 @@ class MimoFace {
     uint32_t previousRenderStartedUs_ = 0;
     DirtyRect previousLeftBounds_{};
     DirtyRect previousRightBounds_{};
+    DirtyRect previousBatteryBounds_{};
 };
