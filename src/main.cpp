@@ -93,7 +93,7 @@ void drawDiagnosticFrame() {
     M5.Display.setTextColor(TFT_CYAN, TFT_BLACK);
     M5.Display.drawString("Hardware Check", cx, 45);
     M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
-    M5.Display.drawString("Hold A+B to return", cx, 72);
+    M5.Display.drawString("Hold B to return", cx, 72);
     M5.Display.setTextDatum(top_left);
 
     drawDiagnosticLine(112, "Display",
@@ -468,11 +468,11 @@ void handleDiagnosticInput(uint32_t nowMs) {
 }
 
 void handleDiagnosticToggle() {
-    const bool bothHeld = M5.BtnA.pressedFor(1000) && M5.BtnB.pressedFor(1000);
-    if (bothHeld && !diagnosticToggleLatched) {
+    const bool diagnosticHeld = M5.BtnB.pressedFor(1000);
+    if (diagnosticHeld && !diagnosticToggleLatched) {
         diagnosticToggleLatched = true;
         setDiagnosticMode(!diagnosticMode);
-    } else if (!M5.BtnA.isPressed() && !M5.BtnB.isPressed()) {
+    } else if (!M5.BtnB.isPressed()) {
         diagnosticToggleLatched = false;
     }
 }
@@ -505,7 +505,8 @@ void setup() {
         "Commands: idle listening thinking happy excited curious confused "
         "angry surprised sad sleepy dizzy");
     Serial.println("Playback test: once|loop|pingpong <expression>");
-    Serial.println("Hold A+B for hardware diagnostics");
+    Serial.println("Button A: battery level");
+    Serial.println("Hold Button B for hardware diagnostics");
 }
 
 void loop() {
@@ -518,12 +519,11 @@ void loop() {
         handleDiagnosticInput(nowMs);
     } else {
         if (M5.BtnA.wasClicked()) {
-            mimoFace.previous(nowMs);
-            startVibration(125, 35);
-        }
-        if (M5.BtnB.wasClicked()) {
-            mimoFace.next(nowMs);
-            startVibration(125, 35);
+            const int32_t batteryLevel = M5.Power.getBatteryLevel();
+            mimoFace.showBattery(batteryLevel, nowMs);
+            startVibration(110, 30);
+            Serial.printf("Battery level: %ld%%\n",
+                          static_cast<long>(batteryLevel));
         }
         handleProductTouch(nowMs);
         handleImuInteraction(nowMs);
