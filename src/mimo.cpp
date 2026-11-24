@@ -15,6 +15,10 @@ constexpr uint32_t kFrameIntervalUs = 16667;
 constexpr uint32_t kMetricsReportIntervalMs = 5000;
 constexpr uint16_t kDoubleBlinkGapMs = 120;
 constexpr uint16_t kObservingDurationMs = 2400;
+constexpr uint8_t kAmbientObservingWeight = 80;
+constexpr uint8_t kAmbientCuriousWeight = 10;
+constexpr uint8_t kAmbientHappyWeight = 7;
+constexpr uint8_t kAmbientSleepyWeight = 3;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // One fast grayscale coverage step softens the high-contrast silhouette
@@ -28,6 +32,11 @@ constexpr float kTiltLeadTravelX = 34.0f;
 constexpr float kTiltLeadTravelY = 28.0f;
 constexpr float kShakeTravelX = 58.0f;
 constexpr float kShakeTravelY = 44.0f;
+
+static_assert(kAmbientObservingWeight + kAmbientCuriousWeight +
+                      kAmbientHappyWeight + kAmbientSleepyWeight ==
+                  100,
+              "Ambient action weights must total 100 percent");
 
 MimoFace::EyePose makeEye(float x, float y, float width, float height,
                           float roundness = 1.0f, float upperLid = 0.0f,
@@ -689,7 +698,8 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
 
     // Explicit expression playback always takes precedence over the ambient
     // overlay, including a direct request to return to Idle.
-    observingPending_ = false;
+    ambientActionPending_ = false;
+    ambientPlaybackActive_ = false;
     observingStartedMs_ = 0;
     targetExpression_ = expression;
     returnToBase_ = returnToBase && !spec(expression).persistent;
@@ -1081,7 +1091,7 @@ float MimoFace::blinkScale(uint32_t nowMs) {
         } else {
             if (secondBlinkInProgress_ &&
                 targetExpression_ == ExpressionId::Idle) {
-                observingPending_ = true;
+                ambientActionPending_ = true;
             }
             scheduleNextBlink(nowMs, false);
         }
@@ -1099,26 +1109,63 @@ float MimoFace::blinkScale(uint32_t nowMs) {
     return kClosedScale + (1.0f - kClosedScale) * progress;
 }
 
-void MimoFace::startPendingAmbientExpression(uint32_t nowMs) {
-    if (!observingPending_)
-        return;
-    observingPending_ = false;
-
+bool MimoFace::hasActiveAmbientInteraction() const {
     const float normalizedTiltX = tiltTargetX_ / kTiltTravelX;
     const float normalizedTiltY = tiltTargetY_ / kTiltTravelY;
     const float tiltMagnitude =
         sqrtf(normalizedTiltX * normalizedTiltX +
               normalizedTiltY * normalizedTiltY);
-    const bool interactionActive =
-        touchActive_ || swipeActive_ || tiltMagnitude > 0.12f ||
-        shakeIntensityTarget_ > 0.08f;
+    return touchActive_ || swipeActive_ || tiltMagnitude > 0.12f ||
+           shakeIntensityTarget_ > 0.08f;
+}
+
+void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
+    if (!ambientActionPending_)
+        return;
+    ambientActionPending_ = false;
+
     if (targetExpression_ != ExpressionId::Idle ||
-        baseExpression_ != ExpressionId::Idle || interactionActive) {
+        baseExpression_ != ExpressionId::Idle ||
+        hasActiveAmbientInteraction()) {
         return;
     }
 
-    observingMirrored_ = !observingMirrored_;
-    observingStartedMs_ = nowMs;
+    const uint8_t roll = static_cast<uint8_t>(random(100));
+    ExpressionId selectedExpression = ExpressionId::Idle;
+    uint8_t threshold = kAmbientObservingWeight;
+    if (roll < threshold) {
+        observingMirrored_ = !observingMirrored_;
+        observingStartedMs_ = nowMs;
+        lastAmbientExpression_ = ExpressionId::Idle;
+        Serial.printf("Ambient action: OBSERVING roll=%u\n", roll);
+        return;
+    }
+
+    threshold += kAmbientCuriousWeight;
+    if (roll < threshold) {
+        selectedExpression = ExpressionId::Curious;
+    } else {
+        threshold += kAmbientHappyWeight;
+        selectedExpression = roll < threshold ? ExpressionId::Happy
+                                              : ExpressionId::Sleepy;
+    }
+
+    // Replace an immediate repeat with the neutral Observing action. This
+    // preserves variation without rerolling until a preferred result appears.
+    if (selectedExpression == lastAmbientExpression_) {
+        observingMirrored_ = !observingMirrored_;
+        observingStartedMs_ = nowMs;
+        lastAmbientExpression_ = ExpressionId::Idle;
+        Serial.printf("Ambient action: OBSERVING roll=%u repeat=%s\n", roll,
+                      spec(selectedExpression).name);
+        return;
+    }
+
+    play(selectedExpression, nowMs, PlaybackMode::Once, true);
+    ambientPlaybackActive_ = true;
+    lastAmbientExpression_ = selectedExpression;
+    Serial.printf("Ambient action: %s roll=%u\n",
+                  spec(selectedExpression).name, roll);
 }
 
 void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
@@ -1562,7 +1609,16 @@ void MimoFace::update(uint32_t nowMs) {
     if (!ready_)
         return;
 
-    startPendingAmbientExpression(nowMs);
+    const bool ambientInteraction = hasActiveAmbientInteraction();
+    if (ambientInteraction) {
+        ambientActionPending_ = false;
+        observingStartedMs_ = 0;
+        if (ambientPlaybackActive_) {
+            play(baseExpression_, nowMs,
+                 spec(baseExpression_).defaultPlaybackMode, false, 180);
+        }
+    }
+    startPendingAmbientAction(nowMs);
 
     const uint32_t elapsed = nowMs - transitionStartedMs_;
     if (transitionDurationMs_ > 0 && elapsed < transitionDurationMs_) {
