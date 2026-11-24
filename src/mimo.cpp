@@ -24,7 +24,7 @@ constexpr uint16_t kEyeColor = TFT_WHITE;
 constexpr uint16_t kStatusBackground = 0x1082;
 constexpr uint16_t kStatusBorder = 0x3186;
 constexpr uint16_t kChargingGreen = 0x5F0E;
-constexpr uint16_t kChargingAnimationDurationMs = 2100;
+constexpr uint16_t kChargingAnimationDurationMs = 2400;
 // One fast grayscale coverage step softens the high-contrast silhouette
 // without the display readback required by alpha-blended smooth primitives.
 constexpr uint16_t kEyeEdgeColor = 0x738E;
@@ -1644,41 +1644,49 @@ void MimoFace::render(uint32_t nowMs) {
     float chargingRightEyeWidth = 1.0f;
     float chargingEyeHeight = 1.0f;
     float chargingHeadPitch = 0.0f;
+    float chargingHeadRoll = 0.0f;
     float chargingBlink = 1.0f;
     if (chargingAnimationActive_) {
         const uint32_t elapsedMs = nowMs - chargingAnimationStartedMs_;
         if (elapsedMs >= kChargingAnimationDurationMs) {
             chargingAnimationActive_ = false;
-        } else if (elapsedMs < 190) {
-            const float close = smootherStep(elapsedMs / 190.0f);
+        } else if (elapsedMs < 220) {
+            const float close = smootherStep(elapsedMs / 220.0f);
             chargingBlink = 1.0f - 0.92f * close;
-            chargingEyeWidth = 1.0f + 0.04f * close;
-            chargingFaceY = 7.0f * close;
-            chargingHeadPitch = 3.0f * close;
-        } else if (elapsedMs < 470) {
-            const float open = smootherStep((elapsedMs - 190) / 280.0f);
+            chargingEyeWidth = 1.0f + 0.10f * close;
+            chargingFaceScale = 1.0f - 0.06f * close;
+            chargingFaceY = 11.0f * close;
+            chargingHeadPitch = 5.0f * close;
+            chargingHeadRoll = 3.0f * close;
+        } else if (elapsedMs < 500) {
+            const float open = smootherStep((elapsedMs - 220) / 280.0f);
             const float rebound = sinf(open * kPi) * (1.0f - open);
             chargingBlink = 0.08f + 0.92f * open;
-            chargingEyeHeight = 1.0f + 0.22f * rebound;
-            chargingFaceScale = 1.0f + 0.045f * rebound;
-            chargingFaceY = 7.0f * (1.0f - open) - 4.0f * open;
-            chargingHeadPitch = 3.0f * (1.0f - open) - 1.5f * open;
+            chargingEyeWidth = 1.0f + 0.10f * (1.0f - open) +
+                               0.04f * rebound;
+            chargingEyeHeight = 1.0f + 0.30f * rebound;
+            chargingFaceScale = 0.94f + 0.06f * open + 0.10f * rebound;
+            chargingFaceY = 11.0f * (1.0f - open) - 8.0f * open;
+            chargingHeadPitch = 5.0f * (1.0f - open) - 4.0f * open;
+            chargingHeadRoll = 3.0f * (1.0f - open) - 3.0f * open +
+                               2.2f * rebound;
         } else {
-            const float pulseTime = (elapsedMs - 470) / 350.0f;
+            const float pulseTime = (elapsedMs - 500) / 330.0f;
             const float pulse = std::max(0.0f, sinf(pulseTime * 2.0f * kPi));
             const float laggedPulse =
-                std::max(0.0f, sinf(pulseTime * 2.0f * kPi - 0.38f));
-            const float settle = elapsedMs < 1320
+                std::max(0.0f, sinf(pulseTime * 2.0f * kPi - 0.45f));
+            const float settle = elapsedMs < 1500
                                      ? 1.0f
                                      : 1.0f - smootherStep(
-                                                   (elapsedMs - 1320) / 780.0f);
-            chargingFaceScale = 1.0f + 0.025f * pulse * settle;
-            chargingFaceY = -4.0f * settle;
-            chargingGazeY = 5.0f * settle;
-            chargingLeftEyeWidth = 1.0f + 0.075f * pulse * settle;
-            chargingRightEyeWidth = 1.0f + 0.075f * laggedPulse * settle;
-            chargingEyeHeight = 1.0f + 0.045f * pulse * settle;
-            chargingHeadPitch = -1.5f * settle;
+                                                   (elapsedMs - 1500) / 900.0f);
+            chargingFaceScale = 1.0f + 0.045f * pulse * settle;
+            chargingFaceY = -8.0f * settle;
+            chargingGazeY = 12.0f * settle;
+            chargingLeftEyeWidth = 1.0f + 0.13f * pulse * settle;
+            chargingRightEyeWidth = 1.0f + 0.13f * laggedPulse * settle;
+            chargingEyeHeight = 1.0f + 0.08f * pulse * settle;
+            chargingHeadPitch = -4.0f * settle;
+            chargingHeadRoll = 2.5f * sinf(pulseTime * kPi) * settle;
         }
     }
 
@@ -1739,7 +1747,8 @@ void MimoFace::render(uint32_t nowMs) {
                             swipeOffsetY_ / 110.0f * 6.0f +
                             shakeOffsetY_ / kShakeTravelY * 6.0f;
     const float headRoll =
-        renderedPose.headRoll + headRoll_ + attention.roll * attentionWeight_ -
+        renderedPose.headRoll + headRoll_ + chargingHeadRoll +
+        attention.roll * attentionWeight_ -
         swipeOffsetX_ / 120.0f * 7.0f - shakeOffsetX_ / kShakeTravelX * 10.0f;
     projectEyeOntoHead(renderedPose.leftEye, -1.0f, headYaw, headPitch,
                        headRoll);
