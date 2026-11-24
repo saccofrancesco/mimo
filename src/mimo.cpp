@@ -16,7 +16,7 @@ constexpr uint32_t kMetricsReportIntervalMs = 5000;
 constexpr uint16_t kDoubleBlinkGapMs = 120;
 constexpr uint16_t kObservingDurationMs = 2400;
 constexpr uint8_t kAmbientObservingWeight = 55;
-constexpr uint8_t kAmbientCuriousWeight = 22;
+constexpr uint8_t kAmbientThinkingWeight = 22;
 constexpr uint8_t kAmbientHappyWeight = 17;
 constexpr uint8_t kAmbientSleepyWeight = 6;
 constexpr uint16_t kBackground = TFT_BLACK;
@@ -33,7 +33,7 @@ constexpr float kTiltLeadTravelY = 28.0f;
 constexpr float kShakeTravelX = 58.0f;
 constexpr float kShakeTravelY = 44.0f;
 
-static_assert(kAmbientObservingWeight + kAmbientCuriousWeight +
+static_assert(kAmbientObservingWeight + kAmbientThinkingWeight +
                       kAmbientHappyWeight + kAmbientSleepyWeight ==
                   100,
               "Ambient action weights must total 100 percent");
@@ -702,7 +702,9 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     ambientPlaybackActive_ = false;
     observingStartedMs_ = 0;
     targetExpression_ = expression;
-    returnToBase_ = returnToBase && !spec(expression).persistent;
+    // show() keeps persistent expressions active, while direct play() callers
+    // may deliberately request one cycle followed by the base expression.
+    returnToBase_ = returnToBase;
     activePlaybackMode_ = returnToBase_ ? PlaybackMode::Once : mode;
     playbackDirection_ = 1;
     playbackComplete_ = false;
@@ -1141,9 +1143,9 @@ void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
         return;
     }
 
-    threshold += kAmbientCuriousWeight;
+    threshold += kAmbientThinkingWeight;
     if (roll < threshold) {
-        selectedExpression = ExpressionId::Curious;
+        selectedExpression = ExpressionId::Thinking;
     } else {
         threshold += kAmbientHappyWeight;
         selectedExpression = roll < threshold ? ExpressionId::Happy
@@ -1162,6 +1164,9 @@ void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
     }
 
     play(selectedExpression, nowMs, PlaybackMode::Once, true);
+    // The double blink already scheduled the following single blink before
+    // this borrowed expression began. Restore that sequence on return to Idle.
+    nextIdleBlinkIsDouble_ = false;
     ambientPlaybackActive_ = true;
     lastAmbientExpression_ = selectedExpression;
     Serial.printf("Ambient action: %s roll=%u\n",
