@@ -21,6 +21,8 @@ constexpr uint8_t kAmbientHappyWeight = 17;
 constexpr uint8_t kAmbientSleepyWeight = 6;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
+constexpr uint16_t kStatusBackground = 0x1082;
+constexpr uint16_t kStatusBorder = 0x3186;
 // One fast grayscale coverage step softens the high-contrast silhouette
 // without the display readback required by alpha-blended smooth primitives.
 constexpr uint16_t kEyeEdgeColor = 0x738E;
@@ -931,6 +933,23 @@ void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
                     kShakeTravelY * shakeIntensityTarget_;
 }
 
+void MimoFace::showBattery(int32_t percentage, uint32_t nowMs,
+                           uint16_t durationMs) {
+    if (!ready_)
+        return;
+
+    if (ambientPlaybackActive_) {
+        play(baseExpression_, nowMs,
+             spec(baseExpression_).defaultPlaybackMode, false, 180);
+    }
+    ambientActionPending_ = false;
+    observingStartedMs_ = 0;
+    batteryLevel_ = static_cast<int16_t>(
+        std::max<int32_t>(-1, std::min<int32_t>(100, percentage)));
+    batteryVisibleUntilMs_ = nowMs + std::max<uint16_t>(1, durationMs);
+    forceRender_ = true;
+}
+
 void MimoFace::updateInteraction(uint32_t nowMs) {
     if (lastInteractionUpdateMs_ == 0) {
         lastInteractionUpdateMs_ = nowMs;
@@ -1034,6 +1053,17 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
     attentionWeight_ +=
         (attentionTarget - attentionWeight_) *
         std::min(1.0f, elapsedSeconds * (touchActive_ ? 8.0f : 3.5f));
+
+    const bool batteryVisible =
+        batteryVisibleUntilMs_ != 0 && !reached(nowMs, batteryVisibleUntilMs_);
+    const float batteryTarget = batteryVisible ? 1.0f : 0.0f;
+    batteryRevealWeight_ +=
+        (batteryTarget - batteryRevealWeight_) *
+        std::min(1.0f, elapsedSeconds * 8.0f);
+    if (!batteryVisible && batteryRevealWeight_ < 0.001f) {
+        batteryRevealWeight_ = 0.0f;
+        batteryVisibleUntilMs_ = 0;
+    }
 }
 
 void MimoFace::invalidate() {
@@ -1041,6 +1071,7 @@ void MimoFace::invalidate() {
     requiresFullClear_ = true;
     previousLeftBounds_.valid = false;
     previousRightBounds_.valid = false;
+    previousBatteryBounds_.valid = false;
     nextFrameUs_ = 0;
 }
 
@@ -1118,7 +1149,8 @@ bool MimoFace::hasActiveAmbientInteraction() const {
         sqrtf(normalizedTiltX * normalizedTiltX +
               normalizedTiltY * normalizedTiltY);
     return touchActive_ || swipeActive_ || tiltMagnitude > 0.12f ||
-           shakeIntensityTarget_ > 0.08f;
+           shakeIntensityTarget_ > 0.08f || batteryVisibleUntilMs_ != 0 ||
+           batteryRevealWeight_ > 0.01f;
 }
 
 void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
@@ -1408,6 +1440,102 @@ MimoFace::DirtyRect MimoFace::eyeBounds(const EyePose &eye, float centerX,
             static_cast<int16_t>(std::max(0, bottom - top)), true};
 }
 
+MimoFace::DirtyRect MimoFace::batteryBounds(float reveal) const {
+    if (reveal <= 0.001f)
+        return {};
+
+    const int screenWidth = M5.Display.width();
+    const int screenHeight = M5.Display.height();
+    const float designScale =
+        std::min(screenWidth, screenHeight) / kDesignSize;
+    const int pillWidth = lroundf(400.0f * designScale);
+    const int pillHeight = lroundf(116.0f * designScale);
+    const int centerX = screenWidth / 2;
+    const int targetCenterY =
+        screenHeight - lroundf(210.0f * designScale);
+    const int hiddenCenterY = screenHeight + pillHeight / 2 + 4;
+    const int centerY = lroundf(
+        mixFloat(hiddenCenterY, targetCenterY, smootherStep(reveal)));
+    constexpr int kPadding = 3;
+    const int left = centerX - pillWidth / 2 - kPadding;
+    const int top = centerY - pillHeight / 2 - kPadding;
+    const int right = centerX + (pillWidth + 1) / 2 + kPadding;
+    const int bottom = centerY + (pillHeight + 1) / 2 + kPadding;
+    return {static_cast<int16_t>(left), static_cast<int16_t>(top),
+            static_cast<int16_t>(right - left),
+            static_cast<int16_t>(bottom - top), true};
+}
+
+void MimoFace::drawBatteryStatus(const DirtyRect &bounds) const {
+    if (!bounds.valid)
+        return;
+
+    const float designScale =
+        std::min(M5.Display.width(), M5.Display.height()) / kDesignSize;
+    const int padding =
+        std::max(2, static_cast<int>(lroundf(7.0f * designScale)));
+    const int left = bounds.x + padding;
+    const int top = bounds.y + padding;
+    const int width = bounds.width - padding * 2;
+    const int height = bounds.height - padding * 2;
+    if (width <= 0 || height <= 0)
+        return;
+
+    const uint16_t accent = batteryLevel_ < 0     ? TFT_LIGHTGREY
+                            : batteryLevel_ <= 10 ? TFT_RED
+                            : batteryLevel_ <= 20 ? TFT_ORANGE
+                                                  : TFT_WHITE;
+    const int radius = height / 2;
+    M5.Display.fillRoundRect(left, top, width, height, radius,
+                             kStatusBackground);
+    M5.Display.drawRoundRect(left, top, width, height, radius, kStatusBorder);
+
+    const int centerY = top + height / 2;
+    const int iconWidth =
+        std::max(18, static_cast<int>(lroundf(58.0f * designScale)));
+    const int iconHeight =
+        std::max(10, static_cast<int>(lroundf(30.0f * designScale)));
+    const int iconX = left + lroundf(38.0f * designScale);
+    const int iconY = centerY - iconHeight / 2;
+    const int iconRadius =
+        std::max(2, static_cast<int>(lroundf(6.0f * designScale)));
+    M5.Display.drawRoundRect(iconX, iconY, iconWidth, iconHeight, iconRadius,
+                             accent);
+    const int terminalWidth =
+        std::max(2, static_cast<int>(lroundf(6.0f * designScale)));
+    const int terminalHeight = std::max(4, iconHeight / 2);
+    M5.Display.fillRoundRect(iconX + iconWidth, centerY - terminalHeight / 2,
+                             terminalWidth, terminalHeight,
+                             std::max(1, terminalWidth / 2), accent);
+    if (batteryLevel_ >= 0) {
+        const int fillPadding =
+            std::max(2, static_cast<int>(lroundf(5.0f * designScale)));
+        const int availableWidth = iconWidth - fillPadding * 2;
+        const int fillWidth =
+            lroundf(availableWidth * batteryLevel_ / 100.0f);
+        if (fillWidth > 0) {
+            M5.Display.fillRoundRect(
+                iconX + fillPadding, iconY + fillPadding, fillWidth,
+                iconHeight - fillPadding * 2, std::max(1, iconRadius / 2),
+                accent);
+        }
+    }
+
+    char percentage[8];
+    if (batteryLevel_ < 0) {
+        snprintf(percentage, sizeof(percentage), "--%%");
+    } else {
+        snprintf(percentage, sizeof(percentage), "%d%%", batteryLevel_);
+    }
+    const int textX = left + lroundf(width * 0.69f);
+    M5.Display.setFont(&fonts::Font4);
+    M5.Display.setTextSize(1);
+    M5.Display.setTextDatum(middle_center);
+    M5.Display.setTextColor(accent, kStatusBackground);
+    M5.Display.drawString(percentage, textX, centerY);
+    M5.Display.setTextDatum(top_left);
+}
+
 void MimoFace::clearDirtyRect(const DirtyRect &rect) {
     if (!rect.valid || rect.width <= 0 || rect.height <= 0)
         return;
@@ -1450,9 +1578,11 @@ void MimoFace::render(uint32_t nowMs) {
     }
     const float swipeTravel = std::min(
         1.0f, (fabsf(swipeOffsetX_) + fabsf(swipeOffsetY_) * 0.6f) / 110.0f);
+    const float batteryReveal = smootherStep(batteryRevealWeight_);
     const float scale = renderedPose.faceScale * motion.scale *
                         (1.0f - swipeTravel * 0.025f) *
-                        (1.0f - shakeIntensity_ * 0.018f);
+                        (1.0f - shakeIntensity_ * 0.018f) *
+                        (1.0f - batteryReveal * 0.06f);
     AttentionPose attention = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0};
     float leftEyeWidthScale = 1.0f;
     float rightEyeWidthScale = 1.0f;
@@ -1524,13 +1654,15 @@ void MimoFace::render(uint32_t nowMs) {
     const int centerY =
         height / 2 +
         lroundf((renderedPose.faceY + motion.faceY) * designScale +
-                swipeOffsetY_ + shakeOffsetY_ * designScale * 0.30f);
+                swipeOffsetY_ + shakeOffsetY_ * designScale * 0.30f -
+                58.0f * designScale * batteryReveal);
 
     const float blink = blinkScale(nowMs);
     DirtyRect leftBounds =
         eyeBounds(renderedPose.leftEye, centerX, centerY, blink);
     DirtyRect rightBounds =
         eyeBounds(renderedPose.rightEye, centerX, centerY, blink);
+    const DirtyRect currentBatteryBounds = batteryBounds(batteryReveal);
     if (targetExpression_ == ExpressionId::Dizzy) {
         const auto expandForLightning = [width, height](DirtyRect &bounds) {
             constexpr int kEffectPadding = 28;
@@ -1555,6 +1687,8 @@ void MimoFace::render(uint32_t nowMs) {
     } else {
         clearDirtyRect(mergeRects(previousLeftBounds_, leftBounds));
         clearDirtyRect(mergeRects(previousRightBounds_, rightBounds));
+        clearDirtyRect(
+            mergeRects(previousBatteryBounds_, currentBatteryBounds));
     }
     drawEye(renderedPose.leftEye, centerX, centerY, blink);
     drawEye(renderedPose.rightEye, centerX, centerY, blink);
@@ -1564,10 +1698,12 @@ void MimoFace::render(uint32_t nowMs) {
         drawDizzyLightning(renderedPose.leftEye, centerX, centerY, -1, nowMs);
         drawDizzyLightning(renderedPose.rightEye, centerX, centerY, 1, nowMs);
     }
+    drawBatteryStatus(currentBatteryBounds);
     M5.Display.endWrite();
 
     previousLeftBounds_ = leftBounds;
     previousRightBounds_ = rightBounds;
+    previousBatteryBounds_ = currentBatteryBounds;
     recordRenderMetrics(nowMs, renderStartedUs, micros());
 }
 
