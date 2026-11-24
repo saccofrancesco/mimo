@@ -23,6 +23,8 @@ constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 constexpr uint16_t kStatusBackground = 0x1082;
 constexpr uint16_t kStatusBorder = 0x3186;
+constexpr uint16_t kChargingGreen = 0x5F0E;
+constexpr uint16_t kChargingAnimationDurationMs = 2100;
 // One fast grayscale coverage step softens the high-contrast silhouette
 // without the display readback required by alpha-blended smooth primitives.
 constexpr uint16_t kEyeEdgeColor = 0x738E;
@@ -965,7 +967,15 @@ void MimoFace::setCharging(bool charging, int32_t percentage,
     batteryCharging_ = charging;
     if (batteryCharging_) {
         batteryVisibleUntilMs_ = 0;
-        play(ExpressionId::Excited, nowMs, PlaybackMode::Once, true, 140);
+        chargingAnimationStartedMs_ = nowMs;
+        chargingAnimationActive_ = true;
+        ambientActionPending_ = false;
+        observingStartedMs_ = 0;
+        if (ambientPlaybackActive_) {
+            play(baseExpression_, nowMs,
+                 spec(baseExpression_).defaultPlaybackMode, false, 140);
+        }
+        scheduleNextBlink(nowMs, false);
     } else {
         batteryVisibleUntilMs_ = nowMs + 3200;
     }
@@ -1504,7 +1514,7 @@ void MimoFace::drawBatteryStatus(const DirtyRect &bounds,
     if (width <= 0 || height <= 0)
         return;
 
-    const uint16_t accent = batteryCharging_      ? TFT_CYAN
+    const uint16_t accent = batteryCharging_      ? kChargingGreen
                             : batteryLevel_ < 0   ? TFT_LIGHTGREY
                             : batteryLevel_ <= 10 ? TFT_RED
                             : batteryLevel_ <= 20 ? TFT_ORANGE
@@ -1555,7 +1565,7 @@ void MimoFace::drawBatteryStatus(const DirtyRect &bounds,
         const int boltWidth =
             std::max(4, static_cast<int>(lroundf(9.0f * designScale)));
         const uint16_t boltColor =
-            (nowMs / 420) % 2 == 0 ? TFT_WHITE : TFT_CYAN;
+            (nowMs / 420) % 2 == 0 ? TFT_WHITE : kChargingGreen;
         M5.Display.fillTriangle(
             boltCenterX + boltWidth / 2, centerY - boltHalfHeight,
             boltCenterX - boltWidth, centerY + 1,
@@ -1625,6 +1635,55 @@ void MimoFace::render(uint32_t nowMs) {
     const float swipeTravel = std::min(
         1.0f, (fabsf(swipeOffsetX_) + fabsf(swipeOffsetY_) * 0.6f) / 110.0f);
     const float batteryReveal = smootherStep(batteryRevealWeight_);
+
+    float chargingFaceScale = 1.0f;
+    float chargingFaceY = 0.0f;
+    float chargingGazeY = 0.0f;
+    float chargingEyeWidth = 1.0f;
+    float chargingLeftEyeWidth = 1.0f;
+    float chargingRightEyeWidth = 1.0f;
+    float chargingEyeHeight = 1.0f;
+    float chargingHeadPitch = 0.0f;
+    float chargingBlink = 1.0f;
+    if (chargingAnimationActive_) {
+        const uint32_t elapsedMs = nowMs - chargingAnimationStartedMs_;
+        if (elapsedMs >= kChargingAnimationDurationMs) {
+            chargingAnimationActive_ = false;
+        } else if (elapsedMs < 190) {
+            const float close = smootherStep(elapsedMs / 190.0f);
+            chargingBlink = 1.0f - 0.92f * close;
+            chargingEyeWidth = 1.0f + 0.04f * close;
+            chargingFaceY = 7.0f * close;
+            chargingHeadPitch = 3.0f * close;
+        } else if (elapsedMs < 470) {
+            const float open = smootherStep((elapsedMs - 190) / 280.0f);
+            const float rebound = sinf(open * kPi) * (1.0f - open);
+            chargingBlink = 0.08f + 0.92f * open;
+            chargingEyeHeight = 1.0f + 0.22f * rebound;
+            chargingFaceScale = 1.0f + 0.045f * rebound;
+            chargingFaceY = 7.0f * (1.0f - open) - 4.0f * open;
+            chargingHeadPitch = 3.0f * (1.0f - open) - 1.5f * open;
+        } else {
+            const float pulseTime = (elapsedMs - 470) / 350.0f;
+            const float pulse = std::max(0.0f, sinf(pulseTime * 2.0f * kPi));
+            const float laggedPulse =
+                std::max(0.0f, sinf(pulseTime * 2.0f * kPi - 0.38f));
+            const float settle = elapsedMs < 1320
+                                     ? 1.0f
+                                     : 1.0f - smootherStep(
+                                                   (elapsedMs - 1320) / 780.0f);
+            chargingFaceScale = 1.0f + 0.025f * pulse * settle;
+            chargingFaceY = -4.0f * settle;
+            chargingGazeY = 5.0f * settle;
+            chargingLeftEyeWidth = 1.0f + 0.075f * pulse * settle;
+            chargingRightEyeWidth = 1.0f + 0.075f * laggedPulse * settle;
+            chargingEyeHeight = 1.0f + 0.045f * pulse * settle;
+            chargingHeadPitch = -1.5f * settle;
+        }
+    }
+
+    renderedPose.faceScale *= chargingFaceScale;
+    renderedPose.faceY += chargingFaceY;
     const float scale = renderedPose.faceScale * motion.scale *
                         (1.0f - swipeTravel * 0.025f) *
                         (1.0f - shakeIntensity_ * 0.018f) *
@@ -1661,16 +1720,21 @@ void MimoFace::render(uint32_t nowMs) {
     const float gazeY = motion.eyeY + interactionY_ + shakeOffsetY_ +
                         attention.eyeY * attentionWeight_;
     renderedPose.leftEye.x += gazeX;
-    renderedPose.leftEye.y += gazeY;
-    renderedPose.leftEye.width *= leftEyeWidthScale;
+    renderedPose.leftEye.y += gazeY + chargingGazeY;
+    renderedPose.leftEye.width *=
+        leftEyeWidthScale * chargingEyeWidth * chargingLeftEyeWidth;
+    renderedPose.leftEye.height *= chargingEyeHeight;
     renderedPose.rightEye.x += gazeX;
-    renderedPose.rightEye.y += gazeY;
-    renderedPose.rightEye.width *= rightEyeWidthScale;
+    renderedPose.rightEye.y += gazeY + chargingGazeY;
+    renderedPose.rightEye.width *=
+        rightEyeWidthScale * chargingEyeWidth * chargingRightEyeWidth;
+    renderedPose.rightEye.height *= chargingEyeHeight;
 
     const float headYaw = renderedPose.headYaw + headYaw_ +
                           attention.yaw * attentionWeight_ +
                           shakeOffsetX_ / kShakeTravelX * 8.0f;
     const float headPitch = renderedPose.headPitch + headPitch_ +
+                            chargingHeadPitch +
                             attention.pitch * attentionWeight_ +
                             swipeOffsetY_ / 110.0f * 6.0f +
                             shakeOffsetY_ / kShakeTravelY * 6.0f;
@@ -1703,7 +1767,7 @@ void MimoFace::render(uint32_t nowMs) {
                 swipeOffsetY_ + shakeOffsetY_ * designScale * 0.30f -
                 58.0f * designScale * batteryReveal);
 
-    const float blink = blinkScale(nowMs);
+    const float blink = std::min(blinkScale(nowMs), chargingBlink);
     DirtyRect leftBounds =
         eyeBounds(renderedPose.leftEye, centerX, centerY, blink);
     DirtyRect rightBounds =
@@ -1805,7 +1869,11 @@ void MimoFace::update(uint32_t nowMs) {
                  spec(baseExpression_).defaultPlaybackMode, false, 180);
         }
     }
-    startPendingAmbientAction(nowMs);
+    if (chargingAnimationActive_) {
+        ambientActionPending_ = false;
+    } else {
+        startPendingAmbientAction(nowMs);
+    }
 
     const uint32_t elapsed = nowMs - transitionStartedMs_;
     if (transitionDurationMs_ > 0 && elapsed < transitionDurationMs_) {
