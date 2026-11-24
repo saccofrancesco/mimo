@@ -185,6 +185,8 @@ class MimoFace {
     uint32_t expressionEndsAtMs_ = 0;
     uint32_t nextBlinkAtMs_ = 0;
     uint32_t blinkStartedMs_ = 0;
+    bool secondBlinkPending_ = false;
+    bool nextIdleBlinkIsDouble_ = false;
     bool touchActive_ = false;
     float touchTargetX_ = 0.0f;
     float touchTargetY_ = 0.0f;
