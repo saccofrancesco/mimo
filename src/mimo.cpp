@@ -14,6 +14,7 @@ constexpr float kDesignSize = 1000.0f;
 constexpr uint32_t kFrameIntervalUs = 16667;
 constexpr uint32_t kMetricsReportIntervalMs = 5000;
 constexpr uint16_t kDoubleBlinkGapMs = 120;
+constexpr uint16_t kObservingDurationMs = 2400;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // One fast grayscale coverage step softens the high-contrast silhouette
@@ -373,6 +374,13 @@ struct AttentionPose {
     uint16_t transitionMs;
 };
 
+struct ObservingSample {
+    AttentionPose attention;
+    float leftEyeWidthScale;
+    float rightEyeWidthScale;
+    float weight;
+};
+
 const AttentionPose kIdleAttention[] = {
     {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 4200, 620},
     {24.0f, -10.0f, 4.8f, 12.0f, -5.0f, 5200, 560},
@@ -394,6 +402,79 @@ AttentionPose mixAttention(const AttentionPose &from, const AttentionPose &to,
             mixFloat(from.eyeY, to.eyeY, amount),
             0,
             0};
+}
+
+ObservingSample sampleObserving(uint32_t elapsedMs, bool mirrored) {
+    constexpr uint16_t kEyeLeadEndsMs = 170;
+    constexpr uint16_t kHeadFollowEndsMs = 520;
+    constexpr uint16_t kSettleStartsMs = 1300;
+    constexpr uint16_t kSettleEndsMs = 1580;
+    constexpr uint16_t kBlendInMs = 240;
+    constexpr uint16_t kBlendOutStartsMs = 1850;
+
+    const AttentionPose eyeLead = {-2.0f, -1.0f, -0.6f, -10.0f,
+                                   -2.0f, 0,     0};
+    const AttentionPose headFollow = {-12.0f, -5.0f, -3.0f, -8.0f,
+                                      -3.0f,  0,     0};
+    const AttentionPose settle = {-9.0f, -3.0f, -2.0f, -6.0f,
+                                  -2.0f, 0,     0};
+    constexpr float kLeadLeftWidth = 1.08f;
+    constexpr float kLeadRightWidth = 0.96f;
+    constexpr float kFollowLeftWidth = 1.06f;
+    constexpr float kFollowRightWidth = 0.97f;
+    constexpr float kSettleLeftWidth = 1.045f;
+    constexpr float kSettleRightWidth = 0.985f;
+
+    AttentionPose attention = eyeLead;
+    float leftWidth = kLeadLeftWidth;
+    float rightWidth = kLeadRightWidth;
+    if (elapsedMs >= kEyeLeadEndsMs && elapsedMs < kHeadFollowEndsMs) {
+        const float progress = smootherStep(
+            (elapsedMs - kEyeLeadEndsMs) /
+            static_cast<float>(kHeadFollowEndsMs - kEyeLeadEndsMs));
+        attention = mixAttention(eyeLead, headFollow, progress);
+        leftWidth =
+            mixFloat(kLeadLeftWidth, kFollowLeftWidth, progress);
+        rightWidth =
+            mixFloat(kLeadRightWidth, kFollowRightWidth, progress);
+    } else if (elapsedMs >= kHeadFollowEndsMs &&
+               elapsedMs < kSettleStartsMs) {
+        attention = headFollow;
+        leftWidth = kFollowLeftWidth;
+        rightWidth = kFollowRightWidth;
+    } else if (elapsedMs >= kSettleStartsMs &&
+               elapsedMs < kSettleEndsMs) {
+        const float progress = smootherStep(
+            (elapsedMs - kSettleStartsMs) /
+            static_cast<float>(kSettleEndsMs - kSettleStartsMs));
+        attention = mixAttention(headFollow, settle, progress);
+        leftWidth =
+            mixFloat(kFollowLeftWidth, kSettleLeftWidth, progress);
+        rightWidth =
+            mixFloat(kFollowRightWidth, kSettleRightWidth, progress);
+    } else if (elapsedMs >= kSettleEndsMs) {
+        attention = settle;
+        leftWidth = kSettleLeftWidth;
+        rightWidth = kSettleRightWidth;
+    }
+
+    const float blendIn = smootherStep(
+        elapsedMs / static_cast<float>(kBlendInMs));
+    float blendOut = 1.0f;
+    if (elapsedMs > kBlendOutStartsMs) {
+        blendOut = 1.0f - smootherStep(
+                              (elapsedMs - kBlendOutStartsMs) /
+                              static_cast<float>(kObservingDurationMs -
+                                                 kBlendOutStartsMs));
+    }
+
+    if (mirrored) {
+        attention.yaw = -attention.yaw;
+        attention.roll = -attention.roll;
+        attention.eyeX = -attention.eyeX;
+        std::swap(leftWidth, rightWidth);
+    }
+    return {attention, leftWidth, rightWidth, blendIn * blendOut};
 }
 
 AttentionPose sampleIdleAttention(uint32_t nowMs) {
@@ -606,6 +687,10 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     if (!ready_)
         return;
 
+    // Explicit expression playback always takes precedence over the ambient
+    // overlay, including a direct request to return to Idle.
+    observingPending_ = false;
+    observingStartedMs_ = 0;
     targetExpression_ = expression;
     returnToBase_ = returnToBase && !spec(expression).persistent;
     activePlaybackMode_ = returnToBase_ ? PlaybackMode::Once : mode;
@@ -951,6 +1036,7 @@ void MimoFace::scheduleNextBlink(uint32_t nowMs, bool useInitialDelay) {
     const BlinkSettings &blink = spec(targetExpression_).blink;
     blinkStartedMs_ = 0;
     secondBlinkPending_ = false;
+    secondBlinkInProgress_ = false;
     if (!blink.enabled) {
         nextBlinkAtMs_ = 0;
         return;
@@ -990,8 +1076,13 @@ float MimoFace::blinkScale(uint32_t nowMs) {
         if (secondBlinkPending_) {
             blinkStartedMs_ = 0;
             secondBlinkPending_ = false;
+            secondBlinkInProgress_ = true;
             nextBlinkAtMs_ = nowMs + kDoubleBlinkGapMs;
         } else {
+            if (secondBlinkInProgress_ &&
+                targetExpression_ == ExpressionId::Idle) {
+                observingPending_ = true;
+            }
             scheduleNextBlink(nowMs, false);
         }
         return 1.0f;
@@ -1006,6 +1097,28 @@ float MimoFace::blinkScale(uint32_t nowMs) {
         smootherStep((elapsed - blink.closeMs) /
                      static_cast<float>(std::max<uint16_t>(1, blink.openMs)));
     return kClosedScale + (1.0f - kClosedScale) * progress;
+}
+
+void MimoFace::startPendingAmbientExpression(uint32_t nowMs) {
+    if (!observingPending_)
+        return;
+    observingPending_ = false;
+
+    const float normalizedTiltX = tiltTargetX_ / kTiltTravelX;
+    const float normalizedTiltY = tiltTargetY_ / kTiltTravelY;
+    const float tiltMagnitude =
+        sqrtf(normalizedTiltX * normalizedTiltX +
+              normalizedTiltY * normalizedTiltY);
+    const bool interactionActive =
+        touchActive_ || swipeActive_ || tiltMagnitude > 0.12f ||
+        shakeIntensityTarget_ > 0.08f;
+    if (targetExpression_ != ExpressionId::Idle ||
+        baseExpression_ != ExpressionId::Idle || interactionActive) {
+        return;
+    }
+
+    observingMirrored_ = !observingMirrored_;
+    observingStartedMs_ = nowMs;
 }
 
 void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
@@ -1289,10 +1402,30 @@ void MimoFace::render(uint32_t nowMs) {
                         (1.0f - swipeTravel * 0.025f) *
                         (1.0f - shakeIntensity_ * 0.018f);
     AttentionPose attention = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0};
+    float leftEyeWidthScale = 1.0f;
+    float rightEyeWidthScale = 1.0f;
     if (targetExpression_ == ExpressionId::Idle) {
         attention = sampleIdleAttention(nowMs);
         attention.eyeX += microSaccade(nowMs, 17.29f) * 3.8f;
         attention.eyeY += microSaccade(nowMs, 31.73f) * 2.3f;
+
+        if (observingStartedMs_ != 0) {
+            const uint32_t observingElapsedMs = nowMs - observingStartedMs_;
+            if (observingElapsedMs >= kObservingDurationMs) {
+                observingStartedMs_ = 0;
+            } else {
+                const ObservingSample observing = sampleObserving(
+                    observingElapsedMs, observingMirrored_);
+                attention = mixAttention(attention, observing.attention,
+                                         observing.weight);
+                const float widthWeight =
+                    observing.weight * attentionWeight_;
+                leftEyeWidthScale =
+                    mixFloat(1.0f, observing.leftEyeWidthScale, widthWeight);
+                rightEyeWidthScale =
+                    mixFloat(1.0f, observing.rightEyeWidthScale, widthWeight);
+            }
+        }
     }
 
     const float gazeX = motion.eyeX + interactionX_ + shakeOffsetX_ +
@@ -1301,8 +1434,10 @@ void MimoFace::render(uint32_t nowMs) {
                         attention.eyeY * attentionWeight_;
     renderedPose.leftEye.x += gazeX;
     renderedPose.leftEye.y += gazeY;
+    renderedPose.leftEye.width *= leftEyeWidthScale;
     renderedPose.rightEye.x += gazeX;
     renderedPose.rightEye.y += gazeY;
+    renderedPose.rightEye.width *= rightEyeWidthScale;
 
     const float headYaw = renderedPose.headYaw + headYaw_ +
                           attention.yaw * attentionWeight_ +
@@ -1426,6 +1561,8 @@ void MimoFace::recordRenderMetrics(uint32_t nowMs, uint32_t renderStartedUs,
 void MimoFace::update(uint32_t nowMs) {
     if (!ready_)
         return;
+
+    startPendingAmbientExpression(nowMs);
 
     const uint32_t elapsed = nowMs - transitionStartedMs_;
     if (transitionDurationMs_ > 0 && elapsed < transitionDurationMs_) {
