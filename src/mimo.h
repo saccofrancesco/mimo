@@ -204,6 +204,8 @@ class MimoFace {
     uint32_t batteryVisibleUntilMs_ = 0;
     float batteryRevealWeight_ = 0.0f;
     bool batteryCharging_ = false;
+    uint32_t chargingAnimationStartedMs_ = 0;
+    bool chargingAnimationActive_ = false;
     bool touchActive_ = false;
     float touchTargetX_ = 0.0f;
     float touchTargetY_ = 0.0f;
