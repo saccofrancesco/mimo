@@ -150,7 +150,8 @@ class MimoFace {
     void advanceTimeline(uint32_t nowMs);
     void completePlayback(uint32_t nowMs);
     void scheduleNextBlink(uint32_t nowMs, bool useInitialDelay);
-    void startPendingAmbientExpression(uint32_t nowMs);
+    bool hasActiveAmbientInteraction() const;
+    void startPendingAmbientAction(uint32_t nowMs);
     void updateInteraction(uint32_t nowMs);
     void render(uint32_t nowMs);
     void drawEye(const EyePose &eye, float centerX, float centerY, float blink);
@@ -189,7 +190,9 @@ class MimoFace {
     bool secondBlinkPending_ = false;
     bool secondBlinkInProgress_ = false;
     bool nextIdleBlinkIsDouble_ = false;
-    bool observingPending_ = false;
+    bool ambientActionPending_ = false;
+    bool ambientPlaybackActive_ = false;
+    ExpressionId lastAmbientExpression_ = ExpressionId::Idle;
     bool observingMirrored_ = false;
     uint32_t observingStartedMs_ = 0;
     bool touchActive_ = false;
