@@ -56,6 +56,7 @@ float previousAccelY = 0.0f;
 float previousAccelZ = 0.0f;
 float shakeEnergy = 0.0f;
 bool shakeReactionActive = false;
+bool mimoDismissed = false;
 bool powerStateInitialized = false;
 bool externalPowerConnected = false;
 bool externalPowerCandidate = false;
@@ -477,16 +478,34 @@ void loop() {
     const uint32_t nowMs = millis();
     updateDisplayBrightness(nowMs);
     updateVibration(nowMs);
-    handleChargingState(nowMs);
+    if (!mimoDismissed)
+        handleChargingState(nowMs);
 
-    if (M5.BtnA.wasClicked()) {
-        const int32_t batteryLevel = M5.Power.getBatteryLevel();
-        mimoFace.showBattery(batteryLevel, nowMs);
-        startVibration(110, 30);
+    if (M5.BtnB.wasClicked()) {
+        mimoDismissed = !mimoDismissed;
+        if (mimoDismissed) {
+            shakeReactionActive = false;
+            shakeQuietStartedMs = 0;
+            resetShakeSequence();
+            gestureAxis = GestureAxis::None;
+            gestureCommitted = false;
+            mimoFace.dismiss(nowMs);
+        } else {
+            mimoFace.show(ExpressionId::Idle, nowMs, false, 280);
+        }
+        startVibration(125, 35);
     }
-    handleProductTouch(nowMs);
-    handleImuInteraction(nowMs);
-    handleSerialCommands(nowMs);
+
+    if (!mimoDismissed) {
+        if (M5.BtnA.wasClicked()) {
+            const int32_t batteryLevel = M5.Power.getBatteryLevel();
+            mimoFace.showBattery(batteryLevel, nowMs);
+            startVibration(110, 30);
+        }
+        handleProductTouch(nowMs);
+        handleImuInteraction(nowMs);
+        handleSerialCommands(nowMs);
+    }
     mimoFace.update(nowMs);
 
     // A short cooperative yield keeps input responsive without quantizing the
