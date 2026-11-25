@@ -5,6 +5,10 @@
 #include <M5Unified.h>
 #include <M5PM1.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
 #include <mimo.h>
 
 namespace {
@@ -32,8 +36,27 @@ constexpr int16_t kExternalPowerMinimumMv = 4000;
 constexpr int16_t kGestureDirectionLockPx = 12;
 constexpr int16_t kGestureCommitPx = 52;
 constexpr uint16_t kSwipeTransitionMs = 160;
+constexpr uint16_t kGameSelectionReturnMs = 280;
+constexpr uint32_t kQuickdrawUiFrameMs = 50;
+constexpr uint32_t kQuickdrawResultDurationMs = 1000;
+constexpr uint32_t kQuickdrawReactionWindowMs = 1300;
+constexpr uint8_t kQuickdrawWinsNeeded = 3;
+constexpr uint8_t kQuickdrawRingDotCount = 24;
+constexpr uint16_t kUiAccent = 0x07FF;
+constexpr uint16_t kUiDim = 0x3186;
+constexpr uint16_t kUiWait = 0xFFE0;
+constexpr uint16_t kUiGo = 0x07E0;
+constexpr uint16_t kUiLose = 0xF800;
 
 enum class GestureAxis : uint8_t { None, Horizontal, Vertical };
+enum class AppMode : uint8_t {
+    Mimo,
+    LeavingMimo,
+    GameSelection,
+    ReturningToMimo,
+    Quickdraw,
+};
+enum class QuickdrawPhase : uint8_t { Waiting, Draw, RoundResult, MatchOver };
 
 M5IOE1 ioe;
 M5PM1 powerManager;
@@ -56,7 +79,6 @@ float previousAccelY = 0.0f;
 float previousAccelZ = 0.0f;
 float shakeEnergy = 0.0f;
 bool shakeReactionActive = false;
-bool mimoDismissed = false;
 bool powerStateInitialized = false;
 bool externalPowerConnected = false;
 bool externalPowerCandidate = false;
@@ -70,6 +92,25 @@ GestureAxis gestureAxis = GestureAxis::None;
 bool gestureCommitted = false;
 float currentDisplayBrightness = kMaximumDisplayBrightness;
 uint8_t appliedDisplayBrightness = kMaximumDisplayBrightness;
+AppMode appMode = AppMode::Mimo;
+QuickdrawPhase quickdrawPhase = QuickdrawPhase::Waiting;
+uint32_t appModeStartedMs = 0;
+uint32_t quickdrawCueDeadlineMs = 0;
+uint32_t quickdrawFeintDeadlineMs = 0;
+uint32_t quickdrawCueStartedMs = 0;
+uint32_t quickdrawResultEndsAtMs = 0;
+uint32_t quickdrawRandomState = 1;
+uint32_t lastQuickdrawUiFrameMs = 0;
+uint16_t quickdrawMimoReactionMs = 0;
+uint16_t quickdrawPlayerReactionMs = 0;
+uint8_t quickdrawPlayerScore = 0;
+uint8_t quickdrawMimoScore = 0;
+uint8_t quickdrawRoundNumber = 0;
+bool quickdrawFalseStart = false;
+bool quickdrawFeintWillHappen = false;
+bool quickdrawFeintPlayed = false;
+bool quickdrawPlayerWonRound = false;
+bool quickdrawPlayerWonMatch = false;
 
 bool reached(uint32_t now, uint32_t deadline) {
     return deadline != 0 && static_cast<int32_t>(now - deadline) >= 0;
@@ -226,6 +267,249 @@ void trigger(ExpressionId expression, uint32_t nowMs,
              uint16_t firstTransitionMs = 0) {
     mimoFace.show(expression, nowMs, true, firstTransitionMs);
     startVibration();
+}
+
+uint32_t nextQuickdrawRandom() {
+    quickdrawRandomState ^= quickdrawRandomState << 13;
+    quickdrawRandomState ^= quickdrawRandomState >> 17;
+    quickdrawRandomState ^= quickdrawRandomState << 5;
+    return quickdrawRandomState;
+}
+
+void drawGameSelection() {
+    M5.Display.startWrite();
+    M5.Display.fillScreen(TFT_BLACK);
+
+    const int centerX = M5.Display.width() / 2;
+    const int centerY = M5.Display.height() / 2;
+    const int iconY = centerY - 48;
+    M5.Display.drawCircle(centerX, centerY, 224, kUiDim);
+    M5.Display.drawCircle(centerX, iconY, 76, kUiAccent);
+    M5.Display.drawCircle(centerX, iconY, 48, kUiDim);
+    M5.Display.drawCircle(centerX, iconY, 20, kUiAccent);
+    M5.Display.drawCircle(centerX, iconY, 6, TFT_WHITE);
+    M5.Display.drawLine(centerX - 92, iconY, centerX - 62, iconY, kUiAccent);
+    M5.Display.drawLine(centerX + 62, iconY, centerX + 92, iconY, kUiAccent);
+    M5.Display.drawLine(centerX, iconY - 92, centerX, iconY - 62, kUiAccent);
+    M5.Display.drawLine(centerX, iconY + 62, centerX, iconY + 92, kUiAccent);
+
+    M5.Display.setTextDatum(middle_center);
+    M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
+    M5.Display.setFont(&fonts::Font4);
+    M5.Display.drawString("QUICKDRAW", centerX, centerY + 58);
+    M5.Display.setFont(&fonts::Font2);
+    M5.Display.setTextColor(kUiAccent, TFT_BLACK);
+    M5.Display.drawString("YOU VS MIMO", centerX, centerY + 91);
+    M5.Display.setTextColor(kUiDim, TFT_BLACK);
+    M5.Display.drawString("1 GAME", centerX, centerY + 126);
+    M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
+    M5.Display.drawString("A  PLAY", centerX, centerY + 166);
+    M5.Display.setTextColor(kUiDim, TFT_BLACK);
+    M5.Display.drawString("B  BACK", centerX, centerY + 197);
+    M5.Display.endWrite();
+}
+
+void beginQuickdrawRound(uint32_t nowMs) {
+    ++quickdrawRoundNumber;
+    quickdrawPhase = QuickdrawPhase::Waiting;
+    quickdrawFalseStart = false;
+    quickdrawPlayerWonRound = false;
+    quickdrawPlayerReactionMs = 0;
+    quickdrawCueStartedMs = 0;
+    const uint32_t cueDelayMs = 2200 + nextQuickdrawRandom() % 2200;
+    quickdrawCueDeadlineMs = nowMs + cueDelayMs;
+    quickdrawFeintWillHappen = quickdrawRoundNumber > 1 &&
+                               (nextQuickdrawRandom() % 2 == 0);
+    quickdrawFeintPlayed = false;
+    quickdrawFeintDeadlineMs = nowMs + 600 + nextQuickdrawRandom() % 1100;
+    const uint16_t difficultyRamp =
+        std::min<uint16_t>(60, (quickdrawRoundNumber - 1) * 15);
+    quickdrawMimoReactionMs =
+        static_cast<uint16_t>(350 - difficultyRamp + nextQuickdrawRandom() % 140);
+    mimoFace.show(ExpressionId::Listening, nowMs, false, 170);
+}
+
+void beginQuickdrawMatch(uint32_t nowMs) {
+    quickdrawPlayerScore = 0;
+    quickdrawMimoScore = 0;
+    quickdrawRoundNumber = 0;
+    quickdrawPlayerWonMatch = false;
+    quickdrawRandomState = micros() ^ nowMs ^ 0xA5C31E27u;
+    if (quickdrawRandomState == 0)
+        quickdrawRandomState = 1;
+    beginQuickdrawRound(nowMs);
+    lastQuickdrawUiFrameMs = 0;
+}
+
+void finishQuickdrawRound(bool playerWon, bool falseStart, uint32_t nowMs) {
+    quickdrawPhase = QuickdrawPhase::RoundResult;
+    quickdrawFalseStart = falseStart;
+    quickdrawPlayerWonRound = playerWon;
+    quickdrawResultEndsAtMs = nowMs + kQuickdrawResultDurationMs;
+
+    if (playerWon) {
+        ++quickdrawPlayerScore;
+        mimoFace.show(ExpressionId::Surprised, nowMs, false, 100);
+        startVibration(185, 65);
+    } else {
+        ++quickdrawMimoScore;
+        mimoFace.show(falseStart ? ExpressionId::Angry : ExpressionId::Happy,
+                      nowMs, false, 100);
+        startVibration(falseStart ? 145 : 120, falseStart ? 80 : 55);
+    }
+}
+
+void updateQuickdraw(uint32_t nowMs) {
+    if (quickdrawPhase == QuickdrawPhase::Waiting) {
+        if (reached(nowMs, quickdrawCueDeadlineMs)) {
+            quickdrawPhase = QuickdrawPhase::Draw;
+            quickdrawCueStartedMs = nowMs;
+            mimoFace.show(ExpressionId::Surprised, nowMs, false, 75);
+            startVibration(150, 35);
+        } else if (quickdrawFeintWillHappen && !quickdrawFeintPlayed &&
+                   reached(nowMs, quickdrawFeintDeadlineMs)) {
+            quickdrawFeintPlayed = true;
+            mimoFace.show(ExpressionId::Confused, nowMs, false, 100);
+        }
+    } else if (quickdrawPhase == QuickdrawPhase::Draw &&
+               nowMs - quickdrawCueStartedMs >= kQuickdrawReactionWindowMs) {
+        finishQuickdrawRound(false, false, nowMs);
+    } else if (quickdrawPhase == QuickdrawPhase::RoundResult &&
+               reached(nowMs, quickdrawResultEndsAtMs)) {
+        if (quickdrawPlayerScore >= kQuickdrawWinsNeeded ||
+            quickdrawMimoScore >= kQuickdrawWinsNeeded) {
+            quickdrawPhase = QuickdrawPhase::MatchOver;
+            quickdrawPlayerWonMatch =
+                quickdrawPlayerScore >= kQuickdrawWinsNeeded;
+            mimoFace.show(quickdrawPlayerWonMatch ? ExpressionId::Sad
+                                                  : ExpressionId::Excited,
+                          nowMs, false, 180);
+        } else {
+            beginQuickdrawRound(nowMs);
+        }
+    }
+}
+
+void handleQuickdrawButton(uint32_t nowMs) {
+    if (quickdrawPhase == QuickdrawPhase::MatchOver) {
+        if (M5.BtnA.wasClicked()) {
+            mimoFace.invalidate();
+            beginQuickdrawMatch(nowMs);
+        }
+        return;
+    }
+
+    if (!M5.BtnA.wasPressed())
+        return;
+
+    if (quickdrawPhase == QuickdrawPhase::Waiting) {
+        finishQuickdrawRound(false, true, nowMs);
+    } else if (quickdrawPhase == QuickdrawPhase::Draw) {
+        quickdrawPlayerReactionMs =
+            static_cast<uint16_t>(nowMs - quickdrawCueStartedMs);
+        finishQuickdrawRound(quickdrawPlayerReactionMs <= quickdrawMimoReactionMs,
+                             false, nowMs);
+    }
+}
+
+void drawQuickdrawOverlay(uint32_t nowMs) {
+    const int centerX = M5.Display.width() / 2;
+    const int centerY = M5.Display.height() / 2;
+    uint16_t accent = kUiWait;
+    const char *headline = "WAIT FOR IT";
+    const char *hint = "ONLY GREEN IS GO";
+    char hintBuffer[24];
+
+    if (quickdrawPhase == QuickdrawPhase::Draw) {
+        accent = kUiGo;
+        headline = "DRAW!";
+        hint = "PRESS A NOW";
+    } else if (quickdrawPhase == QuickdrawPhase::RoundResult) {
+        accent = quickdrawPlayerWonRound ? kUiGo : kUiLose;
+        headline = quickdrawFalseStart
+                       ? "FALSE START"
+                       : quickdrawPlayerWonRound ? "YOU GOT ME!" : "I GOT YOU!";
+        if (quickdrawFalseStart) {
+            hint = "WAIT FOR THE FLASH";
+        } else if (quickdrawPlayerWonRound) {
+            snprintf(hintBuffer, sizeof(hintBuffer), "%u MS",
+                     static_cast<unsigned>(quickdrawPlayerReactionMs));
+            hint = hintBuffer;
+        } else {
+            hint = "MIMO WAS QUICKER";
+        }
+    } else if (quickdrawPhase == QuickdrawPhase::MatchOver) {
+        accent = quickdrawPlayerWonMatch ? kUiGo : kUiLose;
+        headline = quickdrawPlayerWonMatch ? "YOU BEAT MIMO" : "MIMO WINS";
+        hint = "A AGAIN   B MENU";
+    }
+
+    M5.Display.startWrite();
+    M5.Display.fillRect(centerX - 166, centerY - 212, 332, 84, TFT_BLACK);
+    M5.Display.fillRect(centerX - 166, centerY + 149, 332, 48, TFT_BLACK);
+    M5.Display.drawCircle(centerX, centerY, 202, kUiDim);
+
+    const uint8_t movingDot = static_cast<uint8_t>((nowMs / 110) %
+                                                    kQuickdrawRingDotCount);
+    for (uint8_t index = 0; index < kQuickdrawRingDotCount; ++index) {
+        const float angle =
+            -1.57079632679f +
+            6.28318530718f * index / kQuickdrawRingDotCount;
+        const int x = centerX + lroundf(cosf(angle) * 211.0f);
+        const int y = centerY + lroundf(sinf(angle) * 211.0f);
+        uint16_t dotColor = kUiDim;
+        if (quickdrawPhase == QuickdrawPhase::Waiting) {
+            if (index == movingDot)
+                dotColor = kUiWait;
+        } else {
+            dotColor = accent;
+        }
+        M5.Display.fillCircle(x, y, 3, dotColor);
+    }
+
+    M5.Display.setTextDatum(middle_center);
+    M5.Display.setFont(&fonts::Font2);
+    M5.Display.setTextColor(accent, TFT_BLACK);
+    M5.Display.drawString(headline, centerX, centerY - 178);
+    M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
+    M5.Display.drawString(hint, centerX, centerY - 148);
+
+    char scoreText[24];
+    snprintf(scoreText, sizeof(scoreText), "YOU %u : %u MIMO",
+             static_cast<unsigned>(quickdrawPlayerScore),
+             static_cast<unsigned>(quickdrawMimoScore));
+    M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
+    M5.Display.drawString(scoreText, centerX, centerY + 171);
+    M5.Display.endWrite();
+}
+
+void enterGameSelection(uint32_t nowMs) {
+    shakeReactionActive = false;
+    shakeQuietStartedMs = 0;
+    resetShakeSequence();
+    gestureAxis = GestureAxis::None;
+    gestureCommitted = false;
+    appMode = AppMode::LeavingMimo;
+    appModeStartedMs = nowMs;
+    mimoFace.dismiss(nowMs);
+    startVibration(125, 35);
+}
+
+void returnToMimo(uint32_t nowMs) {
+    appMode = AppMode::ReturningToMimo;
+    appModeStartedMs = nowMs;
+    mimoFace.invalidate();
+    mimoFace.show(ExpressionId::Idle, nowMs, false,
+                  kGameSelectionReturnMs);
+    startVibration(125, 35);
+}
+
+void launchQuickdraw(uint32_t nowMs) {
+    appMode = AppMode::Quickdraw;
+    appModeStartedMs = nowMs;
+    mimoFace.invalidate();
+    beginQuickdrawMatch(nowMs);
+    startVibration(150, 40);
 }
 
 void handleProductTouch(uint32_t nowMs) {
@@ -476,37 +760,62 @@ void setup() {
 void loop() {
     M5.update();
     const uint32_t nowMs = millis();
+    const bool buttonBClicked = M5.BtnB.wasClicked();
     updateDisplayBrightness(nowMs);
     updateVibration(nowMs);
-    if (!mimoDismissed)
+    if (appMode == AppMode::Mimo)
         handleChargingState(nowMs);
 
-    if (M5.BtnB.wasClicked()) {
-        mimoDismissed = !mimoDismissed;
-        if (mimoDismissed) {
-            shakeReactionActive = false;
-            shakeQuietStartedMs = 0;
-            resetShakeSequence();
-            gestureAxis = GestureAxis::None;
-            gestureCommitted = false;
-            mimoFace.dismiss(nowMs);
+    switch (appMode) {
+    case AppMode::Mimo:
+        if (buttonBClicked) {
+            enterGameSelection(nowMs);
         } else {
-            mimoFace.show(ExpressionId::Idle, nowMs, false, 280);
+            if (M5.BtnA.wasClicked()) {
+                const int32_t batteryLevel = M5.Power.getBatteryLevel();
+                mimoFace.showBattery(batteryLevel, nowMs);
+                startVibration(110, 30);
+            }
+            handleProductTouch(nowMs);
+            handleImuInteraction(nowMs);
+            handleSerialCommands(nowMs);
         }
-        startVibration(125, 35);
+        break;
+    case AppMode::GameSelection:
+        if (buttonBClicked) {
+            returnToMimo(nowMs);
+        } else if (M5.BtnA.wasClicked()) {
+            launchQuickdraw(nowMs);
+        }
+        break;
+    case AppMode::Quickdraw:
+        if (buttonBClicked) {
+            enterGameSelection(nowMs);
+        } else {
+            updateQuickdraw(nowMs);
+            handleQuickdrawButton(nowMs);
+        }
+        break;
+    case AppMode::LeavingMimo:
+    case AppMode::ReturningToMimo:
+        break;
     }
 
-    if (!mimoDismissed) {
-        if (M5.BtnA.wasClicked()) {
-            const int32_t batteryLevel = M5.Power.getBatteryLevel();
-            mimoFace.showBattery(batteryLevel, nowMs);
-            startVibration(110, 30);
-        }
-        handleProductTouch(nowMs);
-        handleImuInteraction(nowMs);
-        handleSerialCommands(nowMs);
+    if (appMode != AppMode::GameSelection)
+        mimoFace.update(nowMs);
+
+    if (appMode == AppMode::LeavingMimo && mimoFace.isDismissed()) {
+        appMode = AppMode::GameSelection;
+        drawGameSelection();
+    } else if (appMode == AppMode::ReturningToMimo &&
+               reached(nowMs, appModeStartedMs + kGameSelectionReturnMs)) {
+        appMode = AppMode::Mimo;
+    } else if (appMode == AppMode::Quickdraw &&
+               (lastQuickdrawUiFrameMs == 0 ||
+                nowMs - lastQuickdrawUiFrameMs >= kQuickdrawUiFrameMs)) {
+        lastQuickdrawUiFrameMs = nowMs;
+        drawQuickdrawOverlay(nowMs);
     }
-    mimoFace.update(nowMs);
 
     // A short cooperative yield keeps input responsive without quantizing the
     // 60 fps renderer onto a coarse 5 ms loop cadence.
