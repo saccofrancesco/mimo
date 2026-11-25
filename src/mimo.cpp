@@ -41,6 +41,7 @@ static_assert(kAmbientObservingWeight + kAmbientThinkingWeight +
                   100,
               "Ambient action weights must total 100 percent");
 
+// Pose builders keep the expression catalog below compact and consistent.
 MimoFace::EyePose makeEye(float x, float y, float width, float height,
                           float roundness = 1.0f, float upperLid = 0.0f,
                           float upperLidTilt = 0.0f, float lowerLid = 0.0f,
@@ -70,14 +71,15 @@ MimoFace::Oscillator oscillator(float offset, float amplitude,
     return {offset, amplitude, angularFrequency, phase};
 }
 
-MimoFace::MotionProfile
-makeMotion(const MimoFace::Oscillator &faceX, const MimoFace::Oscillator &faceY,
-           const MimoFace::Oscillator &eyeX, const MimoFace::Oscillator &eyeY,
-           const MimoFace::Oscillator &scale, uint16_t blendInMs = 180,
-           uint16_t blendOutMs = 240) {
+MimoFace::MotionProfile makeMotion(
+    const MimoFace::Oscillator &faceX, const MimoFace::Oscillator &faceY,
+    const MimoFace::Oscillator &eyeX, const MimoFace::Oscillator &eyeY,
+    const MimoFace::Oscillator &scale, uint16_t blendInMs = 180,
+    uint16_t blendOutMs = 240) {
     return {faceX, faceY, eyeX, eyeY, scale, blendInMs, blendOutMs};
 }
 
+// Each expression has its own subtle movement and blink rhythm.
 const MimoFace::MotionProfile kIdleMotion =
     makeMotion(oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 3.2f, 1.15f),
                oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
@@ -157,6 +159,8 @@ constexpr MimoFace::BlinkSettings kSoftBlink = {true, 1800, 3200,
                                                 5600, 130,  190};
 constexpr MimoFace::BlinkSettings kNoBlink = {false, 0, 0, 0, 0, 0};
 
+// Keyframes describe the face in design-space coordinates. Playback and
+// interpolation happen later; this section contains only expression data.
 const MimoFace::Keyframe kIdleFrames[] = {
     {makePose(makeEye(-225.0f, -15.0f, 155.0f, 360.0f),
               makeEye(225.0f, -15.0f, 155.0f, 360.0f)),
@@ -354,6 +358,7 @@ const MimoFace::Keyframe kExitFrames[] = {
      280, 0, MimoFace::Easing::Snappy},
 };
 
+// Keep this catalog in ExpressionId order so an ID maps to its specification.
 const MimoFace::ExpressionSpec kExpressions[] = {
     {"IDLE", kIdleFrames, 1, MimoFace::PlaybackMode::Loop, kNaturalBlink,
      kIdleMotion, true},
@@ -387,6 +392,7 @@ static_assert(sizeof(kExpressions) / sizeof(kExpressions[0]) ==
                   static_cast<size_t>(ExpressionId::Count),
               "Expression catalog must match ExpressionId");
 
+// Sampling helpers build idle attention and continuous motion between frames.
 float clamp01(float value) { return std::max(0.0f, std::min(1.0f, value)); }
 
 float smootherStep(float value) {
@@ -584,6 +590,7 @@ MotionSample mixMotion(const MotionSample &from, const MotionSample &to,
             mix(from.scale, to.scale)};
 }
 
+// Apply head rotation to each eye before computing its display bounds.
 void projectEyeOntoHead(MimoFace::EyePose &eye, float side, float headYaw,
                         float headPitch, float headRoll) {
     const float yaw = std::max(-1.0f, std::min(1.0f, headYaw / 35.0f));
@@ -607,12 +614,13 @@ void projectEyeOntoHead(MimoFace::EyePose &eye, float side, float headYaw,
     eye.angle += headRoll + yaw * 7.0f + side * yaw * 3.5f;
 }
 
-bool reached(uint32_t now, uint32_t deadline) {
+bool deadlineReached(uint32_t now, uint32_t deadline) {
     return deadline != 0 && static_cast<int32_t>(now - deadline) >= 0;
 }
 
 } // namespace
 
+// Initialize the face timeline after the display has been configured.
 bool MimoFace::begin() {
     ready_ = M5.Display.width() > 0 && M5.Display.height() > 0;
     targetExpression_ = ExpressionId::Idle;
@@ -689,6 +697,8 @@ MimoFace::Pose MimoFace::interpolate(const Pose &from, const Pose &to,
             mix(from.headRoll, to.headRoll)};
 }
 
+// Public playback methods choose the target expression and manage its return
+// to the persistent base expression.
 void MimoFace::show(ExpressionId expression, uint32_t nowMs, bool autoReturn,
                     uint16_t firstTransitionMs) {
     if (!ready_)
@@ -778,7 +788,7 @@ void MimoFace::advanceTimeline(uint32_t nowMs) {
     const Keyframe &keyframe = expression.keyframes[activeKeyframeIndex_];
     const uint32_t keyframeEndsAt =
         transitionStartedMs_ + transitionDurationMs_ + keyframe.holdMs;
-    if (!reached(nowMs, keyframeEndsAt))
+    if (!deadlineReached(nowMs, keyframeEndsAt))
         return;
 
     const int nextIndex =
@@ -812,7 +822,8 @@ void MimoFace::completePlayback(uint32_t nowMs) {
 
 ExpressionId MimoFace::adjacentExpression(int8_t direction) const {
     int index = static_cast<int>(browseExpression_) + (direction < 0 ? -1 : 1);
-    const int lastBrowsableExpression = static_cast<int>(ExpressionId::Exit) - 1;
+    const int lastBrowsableExpression =
+        static_cast<int>(ExpressionId::Exit) - 1;
     if (index > lastBrowsableExpression)
         index = 1;
     if (index <= 0)
@@ -889,6 +900,8 @@ bool MimoFace::showFromCommand(const String &rawCommand, uint32_t nowMs) {
     return true;
 }
 
+// Input targets are smoothed in updateInteraction() rather than moving the
+// visible face directly when a sensor delivers a new sample.
 void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
     if (!ready_)
         return;
@@ -1010,6 +1023,7 @@ void MimoFace::setCharging(bool charging, int32_t percentage,
     forceRender_ = true;
 }
 
+// Blend touch, motion, shake, and swipe into one spring-driven pose offset.
 void MimoFace::updateInteraction(uint32_t nowMs) {
     if (lastInteractionUpdateMs_ == 0) {
         lastInteractionUpdateMs_ = nowMs;
@@ -1116,7 +1130,7 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
 
     const bool batteryVisible =
         batteryCharging_ || (batteryVisibleUntilMs_ != 0 &&
-                             !reached(nowMs, batteryVisibleUntilMs_));
+                             !deadlineReached(nowMs, batteryVisibleUntilMs_));
     const float batteryTarget = batteryVisible ? 1.0f : 0.0f;
     batteryRevealWeight_ +=
         (batteryTarget - batteryRevealWeight_) *
@@ -1136,6 +1150,7 @@ void MimoFace::invalidate() {
     nextFrameUs_ = 0;
 }
 
+// Blinks and occasional idle actions add life without requiring user input.
 void MimoFace::scheduleNextBlink(uint32_t nowMs, bool useInitialDelay) {
     const BlinkSettings &blink = spec(targetExpression_).blink;
     blinkStartedMs_ = 0;
@@ -1168,7 +1183,8 @@ float MimoFace::blinkScale(uint32_t nowMs) {
     if (!blink.enabled)
         return 1.0f;
 
-    if (blinkStartedMs_ == 0 && reached(nowMs, nextBlinkAtMs_)) {
+    if (blinkStartedMs_ == 0 &&
+        deadlineReached(nowMs, nextBlinkAtMs_)) {
         blinkStartedMs_ = nowMs;
     }
     if (blinkStartedMs_ == 0)
@@ -1260,6 +1276,8 @@ void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
     lastAmbientExpression_ = selectedExpression;
 }
 
+// Drawing helpers rasterize eyes and status without owning the expression
+// timeline. render() clears old regions, or all pixels after invalidate().
 void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
                        float blink) {
     const float eyeX = centerX + eye.x;
@@ -1621,6 +1639,7 @@ void MimoFace::clearDirtyRect(const DirtyRect &rect) {
     M5.Display.fillRect(rect.x, rect.y, rect.width, rect.height, kBackground);
 }
 
+// Compose the current keyframe, ambient motion, and input offsets, then draw.
 void MimoFace::render(uint32_t nowMs) {
     updateInteraction(nowMs);
     const int width = M5.Display.width();
@@ -1851,6 +1870,7 @@ void MimoFace::render(uint32_t nowMs) {
     previousBatteryBounds_ = currentBatteryBounds;
 }
 
+// Advance the timeline and render at the target frame interval.
 void MimoFace::update(uint32_t nowMs) {
     if (!ready_)
         return;

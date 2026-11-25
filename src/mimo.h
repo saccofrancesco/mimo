@@ -4,6 +4,7 @@
 
 #include <M5Unified.h>
 
+// Exit is an internal transition; touch browsing cycles through the others.
 enum class ExpressionId : uint8_t {
     Idle = 0,
     Listening,
@@ -21,11 +22,14 @@ enum class ExpressionId : uint8_t {
     Count,
 };
 
+// Owns Mimo's expression timeline, ambient motion, and direct display drawing.
+// Input interpretation and game rules live in their own modules.
 class MimoFace {
   public:
     enum class Easing : uint8_t { Smooth, Snappy, Spring };
     enum class PlaybackMode : uint8_t { Once, Loop, PingPong };
 
+    // Expression data uses a 1000 x 1000 design space, scaled while drawing.
     struct Oscillator {
         float offset;
         float amplitude;
@@ -95,6 +99,7 @@ class MimoFace {
         bool persistent;
     };
 
+    // Expression playback and the exit transition.
     bool begin();
     void update(uint32_t nowMs);
     void show(ExpressionId expression, uint32_t nowMs, bool autoReturn = true,
@@ -105,6 +110,8 @@ class MimoFace {
     void next(uint32_t nowMs, uint16_t firstTransitionMs = 0);
     void previous(uint32_t nowMs, uint16_t firstTransitionMs = 0);
     bool showFromCommand(const String &command, uint32_t nowMs);
+
+    // Interactive offsets are targets; update() eases the visible pose to them.
     void setTouchTarget(int16_t screenX, int16_t screenY);
     void releaseTouch();
     void setSwipeOffset(float screenDeltaX, float screenDeltaY,
@@ -115,11 +122,14 @@ class MimoFace {
     void setTiltTarget(float normalizedX, float normalizedY,
                        float motionLeadX = 0.0f, float motionLeadY = 0.0f);
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
+
+    // Battery status is drawn with the face only on the home screen.
     void showBattery(int32_t percentage, uint32_t nowMs,
                      uint16_t durationMs = 3200);
     void setCharging(bool charging, int32_t percentage, uint32_t nowMs);
     void invalidate();
 
+    // The app waits for the final exit frame before drawing the game menu.
     ExpressionId activeExpression() const { return targetExpression_; }
     ExpressionId baseExpression() const { return baseExpression_; }
     const char *activeName() const;
@@ -129,6 +139,7 @@ class MimoFace {
     }
 
   private:
+    // Track the affected pixels so animation clears only the previous drawing.
     struct DirtyRect {
         DirtyRect() = default;
         DirtyRect(int16_t rectX, int16_t rectY, int16_t rectWidth,
@@ -174,6 +185,7 @@ class MimoFace {
     void clearDirtyRect(const DirtyRect &rect);
     float blinkScale(uint32_t nowMs);
 
+    // Playback state describes the target expression and current keyframe.
     bool ready_ = false;
     bool forceRender_ = true;
     bool requiresFullClear_ = true;
@@ -201,14 +213,20 @@ class MimoFace {
     bool ambientActionPending_ = false;
     bool ambientPlaybackActive_ = false;
     ExpressionId lastAmbientExpression_ = ExpressionId::Idle;
+
+    // Ambient observing temporarily directs the gaze while Idle is playing.
     bool observingMirrored_ = false;
     uint32_t observingStartedMs_ = 0;
+
+    // Battery status is overlaid on the same display as the face.
     int16_t batteryLevel_ = -1;
     uint32_t batteryVisibleUntilMs_ = 0;
     float batteryRevealWeight_ = 0.0f;
     bool batteryCharging_ = false;
     uint32_t chargingAnimationStartedMs_ = 0;
     bool chargingAnimationActive_ = false;
+
+    // Touch, tilt, shake, and swipe targets blend into the rendered pose.
     bool touchActive_ = false;
     float touchTargetX_ = 0.0f;
     float touchTargetY_ = 0.0f;
