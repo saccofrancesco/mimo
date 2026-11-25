@@ -16,6 +16,8 @@ constexpr uint32_t kDiagnosticRefreshIntervalMs = 100;
 constexpr uint32_t kImuInteractionIntervalMs = 20;
 constexpr uint32_t kPowerStatusPollIntervalMs = 250;
 constexpr uint32_t kChargingLevelRefreshIntervalMs = 15000;
+constexpr uint32_t kBrightnessIdleTimeoutMs = 60000;
+constexpr uint32_t kBrightnessFadeDurationMs = 3000;
 constexpr uint32_t kShakeReleaseDelayMs = 650;
 constexpr uint32_t kShakeSequenceTimeoutMs = 1500;
 constexpr uint32_t kShakeMaximumSwingGapMs = 480;
@@ -24,6 +26,8 @@ constexpr float kStrongShakeAxisDelta = 0.32f;
 constexpr float kStrongShakeJerk = 0.50f;
 constexpr uint8_t kRequiredShakeSwings = 4;
 constexpr uint8_t kPowerStateDebounceSamples = 3;
+constexpr uint8_t kMaximumDisplayBrightness = 255;
+constexpr uint8_t kIdleDisplayBrightness = 112;
 constexpr uint16_t kImuCalibrationSamples = 30;
 constexpr int16_t kExternalPowerMinimumMv = 4000;
 constexpr int16_t kGestureDirectionLockPx = 12;
@@ -43,6 +47,8 @@ uint32_t lastDiagnosticRefreshMs = 0;
 uint32_t lastImuInteractionMs = 0;
 uint32_t lastPowerStatusPollMs = 0;
 uint32_t lastChargingLevelRefreshMs = 0;
+uint32_t lastDisplayActivityMs = 0;
+uint32_t lastBrightnessUpdateMs = 0;
 uint32_t shakeQuietStartedMs = 0;
 uint16_t imuCalibrationCount = 0;
 float filteredAccelX = 0.0f;
@@ -66,6 +72,8 @@ String lastDiagnosticEvent = "Waiting for input";
 String serialCommand;
 GestureAxis gestureAxis = GestureAxis::None;
 bool gestureCommitted = false;
+float currentDisplayBrightness = kMaximumDisplayBrightness;
+uint8_t appliedDisplayBrightness = kMaximumDisplayBrightness;
 
 bool reached(uint32_t now, uint32_t deadline) {
     return deadline != 0 && static_cast<int32_t>(now - deadline) >= 0;
@@ -161,6 +169,42 @@ void setupPowerButton() {
         return;
     }
     Serial.println("Power button single-click reset disabled");
+}
+
+void updateDisplayBrightness(uint32_t nowMs) {
+    const bool touchActive =
+        M5.Touch.isEnabled() && M5.Touch.getDetail(0).isPressed();
+    if (M5.BtnA.isPressed() || M5.BtnB.isPressed() || touchActive)
+        lastDisplayActivityMs = nowMs;
+
+    const uint8_t targetBrightness =
+        nowMs - lastDisplayActivityMs >= kBrightnessIdleTimeoutMs
+            ? kIdleDisplayBrightness
+            : kMaximumDisplayBrightness;
+    const uint32_t elapsedMs = nowMs - lastBrightnessUpdateMs;
+    lastBrightnessUpdateMs = nowMs;
+    if (elapsedMs == 0 || currentDisplayBrightness == targetBrightness)
+        return;
+
+    const float brightnessChange =
+        static_cast<float>(kMaximumDisplayBrightness - kIdleDisplayBrightness) *
+        static_cast<float>(elapsedMs) / kBrightnessFadeDurationMs;
+    if (currentDisplayBrightness < targetBrightness) {
+        currentDisplayBrightness =
+            std::min(static_cast<float>(targetBrightness),
+                     currentDisplayBrightness + brightnessChange);
+    } else {
+        currentDisplayBrightness =
+            std::max(static_cast<float>(targetBrightness),
+                     currentDisplayBrightness - brightnessChange);
+    }
+
+    const uint8_t brightness =
+        static_cast<uint8_t>(currentDisplayBrightness);
+    if (brightness != appliedDisplayBrightness) {
+        M5.Display.setBrightness(brightness);
+        appliedDisplayBrightness = brightness;
+    }
 }
 
 void startVibration(uint8_t strength = 160, uint16_t durationMs = 45) {
@@ -571,7 +615,7 @@ void setup() {
 
     setupPowerButton();
     M5.Display.setRotation(0);
-    M5.Display.setBrightness(150);
+    M5.Display.setBrightness(kMaximumDisplayBrightness);
     M5.Touch.setHoldThresh(650);
     M5.Touch.setFlickThresh(10);
     setupVibration();
@@ -585,6 +629,9 @@ void setup() {
         Serial.println("Avatar sprite allocation failed");
     }
 
+    lastDisplayActivityMs = millis();
+    lastBrightnessUpdateMs = lastDisplayActivityMs;
+
     Serial.println("Expression device started");
     Serial.println(
         "Commands: idle listening thinking happy excited curious confused "
@@ -597,6 +644,7 @@ void setup() {
 void loop() {
     M5.update();
     const uint32_t nowMs = millis();
+    updateDisplayBrightness(nowMs);
     updateVibration(nowMs);
     handleChargingState(nowMs);
     handleDiagnosticToggle();
