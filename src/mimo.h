@@ -17,6 +17,7 @@ enum class ExpressionId : uint8_t {
     Sad,
     Sleepy,
     Dizzy,
+    Exit,
     Count,
 };
 
@@ -98,6 +99,7 @@ class MimoFace {
     void update(uint32_t nowMs);
     void show(ExpressionId expression, uint32_t nowMs, bool autoReturn = true,
               uint16_t firstTransitionMs = 0);
+    void dismiss(uint32_t nowMs);
     void play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
               bool returnToBase = false, uint16_t firstTransitionMs = 0);
     void next(uint32_t nowMs, uint16_t firstTransitionMs = 0);
