@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <M5IOE1.h>
 #include <M5Unified.h>
+#include <M5PM1.h>
 
 #include <mimo.h>
 
@@ -32,6 +33,7 @@ constexpr uint16_t kSwipeTransitionMs = 160;
 enum class GestureAxis : uint8_t { None, Horizontal, Vertical };
 
 M5IOE1 ioe;
+M5PM1 powerManager;
 MimoFace mimoFace;
 bool vibrationReady = false;
 bool diagnosticMode = false;
@@ -138,6 +140,27 @@ void stopVibration() {
     M5.In_I2C.writeRegister(kIoeAddress, kVibrationPwmRegister, pwmData,
                             sizeof(pwmData), kIoeBusFrequency);
     vibrationStopsAtMs = 0;
+}
+
+void setupPowerButton() {
+    const m5pm1_err_t initError = powerManager.begin(
+        &M5.In_I2C, M5PM1_DEFAULT_ADDR, M5PM1_I2C_FREQ_100K);
+    if (initError != M5PM1_OK) {
+        Serial.printf("M5PM1 initialization failed: %d\n",
+                      static_cast<int>(initError));
+        return;
+    }
+
+    // Keep the hardware power-on, double-click-off, and download actions, but
+    // prevent a short press from resetting the running ESP32.
+    const m5pm1_err_t buttonConfigError =
+        powerManager.setSingleResetDisable(true);
+    if (buttonConfigError != M5PM1_OK) {
+        Serial.printf("Power button configuration failed: %d\n",
+                      static_cast<int>(buttonConfigError));
+        return;
+    }
+    Serial.println("Power button single-click reset disabled");
 }
 
 void startVibration(uint8_t strength = 160, uint16_t durationMs = 45) {
@@ -546,6 +569,7 @@ void setup() {
     M5.begin(config);
     Serial.begin(115200);
 
+    setupPowerButton();
     M5.Display.setRotation(0);
     M5.Display.setBrightness(150);
     M5.Touch.setHoldThresh(650);
