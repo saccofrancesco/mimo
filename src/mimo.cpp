@@ -138,6 +138,11 @@ const MimoFace::MotionProfile kSadMotion =
                oscillator(0.0f, 1.2f, 0.48f), oscillator(2.0f, 1.0f, 0.5f),
                oscillator(1.0f, 0.0025f, 0.62f), 300, 460);
 
+const MimoFace::MotionProfile kExitMotion = makeMotion(
+    oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+    oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+    oscillator(1.0f, 0.0f, 0.0f), 100, 0);
+
 constexpr MimoFace::BlinkSettings kNaturalBlink = {true, 2600, 3400,
                                                    6200, 112,  168};
 constexpr MimoFace::BlinkSettings kExpressiveBlink = {true, 1200, 1800,
@@ -337,6 +342,18 @@ const MimoFace::Keyframe kDizzyFrames[] = {
      210, 360, MimoFace::Easing::Spring},
 };
 
+const MimoFace::Keyframe kExitFrames[] = {
+    {makePose(makeEye(-225.0f, 0.0f, 200.0f, 285.0f),
+              makeEye(225.0f, 0.0f, 200.0f, 285.0f), 1.04f, 0.0f, -8.0f),
+     135, 45, MimoFace::Easing::Spring},
+    {makePose(makeEye(-150.0f, 0.0f, 205.0f, 120.0f),
+              makeEye(150.0f, 0.0f, 205.0f, 120.0f), 0.72f, 0.0f, 16.0f),
+     190, 0, MimoFace::Easing::Spring},
+    {makePose(makeEye(-42.0f, 0.0f, 80.0f, 80.0f),
+              makeEye(42.0f, 0.0f, 80.0f, 80.0f), 0.08f, 0.0f, -20.0f),
+     280, 0, MimoFace::Easing::Snappy},
+};
+
 const MimoFace::ExpressionSpec kExpressions[] = {
     {"IDLE", kIdleFrames, 1, MimoFace::PlaybackMode::Loop, kNaturalBlink,
      kIdleMotion, true},
@@ -362,6 +379,8 @@ const MimoFace::ExpressionSpec kExpressions[] = {
      kSleepyMotion, false},
     {"DIZZY", kDizzyFrames, 3, MimoFace::PlaybackMode::Once, kNoBlink,
      kDizzyMotion, false},
+    {"EXIT", kExitFrames, 3, MimoFace::PlaybackMode::Once, kNoBlink,
+     kExitMotion, false},
 };
 
 static_assert(sizeof(kExpressions) / sizeof(kExpressions[0]) ==
@@ -689,6 +708,21 @@ void MimoFace::show(ExpressionId expression, uint32_t nowMs, bool autoReturn,
     play(expression, nowMs, mode, autoReturn, firstTransitionMs);
 }
 
+void MimoFace::dismiss(uint32_t nowMs) {
+    if (!ready_)
+        return;
+
+    releaseTouch();
+    releaseSwipe();
+    setTiltTarget(0.0f, 0.0f);
+    setShakeTarget(0.0f, 0.0f, 0.0f);
+    batteryVisibleUntilMs_ = 0;
+    batteryRevealWeight_ = 0.0f;
+    batteryCharging_ = false;
+    chargingAnimationActive_ = false;
+    play(ExpressionId::Exit, nowMs, PlaybackMode::Once, false);
+}
+
 void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
                     bool returnToBase, uint16_t firstTransitionMs) {
     if (!ready_)
@@ -778,10 +812,11 @@ void MimoFace::completePlayback(uint32_t nowMs) {
 
 ExpressionId MimoFace::adjacentExpression(int8_t direction) const {
     int index = static_cast<int>(browseExpression_) + (direction < 0 ? -1 : 1);
-    if (index >= static_cast<int>(ExpressionId::Count))
+    const int lastBrowsableExpression = static_cast<int>(ExpressionId::Exit) - 1;
+    if (index > lastBrowsableExpression)
         index = 1;
     if (index <= 0)
-        index = static_cast<int>(ExpressionId::Count) - 1;
+        index = lastBrowsableExpression;
     return static_cast<ExpressionId>(index);
 }
 
@@ -1796,9 +1831,13 @@ void MimoFace::render(uint32_t nowMs) {
         clearDirtyRect(
             mergeRects(previousBatteryBounds_, currentBatteryBounds));
     }
-    drawEye(renderedPose.leftEye, centerX, centerY, blink);
-    drawEye(renderedPose.rightEye, centerX, centerY, blink);
-    if (targetExpression_ == ExpressionId::Dizzy) {
+    const bool faceHasDismissed =
+        targetExpression_ == ExpressionId::Exit && playbackComplete_;
+    if (!faceHasDismissed) {
+        drawEye(renderedPose.leftEye, centerX, centerY, blink);
+        drawEye(renderedPose.rightEye, centerX, centerY, blink);
+    }
+    if (!faceHasDismissed && targetExpression_ == ExpressionId::Dizzy) {
         drawDizzyEyePattern(renderedPose.leftEye, centerX, centerY, -1, nowMs);
         drawDizzyEyePattern(renderedPose.rightEye, centerX, centerY, 1, nowMs);
         drawDizzyLightning(renderedPose.leftEye, centerX, centerY, -1, nowMs);
