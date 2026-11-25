@@ -124,6 +124,9 @@ class MimoFace {
     ExpressionId baseExpression() const { return baseExpression_; }
     const char *activeName() const;
     bool ready() const { return ready_; }
+    bool isDismissed() const {
+        return targetExpression_ == ExpressionId::Exit && playbackComplete_;
+    }
 
   private:
     struct DirtyRect {
