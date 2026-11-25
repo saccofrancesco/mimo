@@ -12,7 +12,6 @@ constexpr float kPi = 3.14159265358979323846f;
 // A 466 x 466 StopWatch therefore uses a 0.466 render scale.
 constexpr float kDesignSize = 1000.0f;
 constexpr uint32_t kFrameIntervalUs = 16667;
-constexpr uint32_t kMetricsReportIntervalMs = 5000;
 constexpr uint16_t kDoubleBlinkGapMs = 120;
 constexpr uint16_t kObservingDurationMs = 2400;
 constexpr uint8_t kAmbientObservingWeight = 55;
@@ -607,13 +606,8 @@ bool MimoFace::begin() {
     const uint32_t nowMs = millis();
     expressionStartedMs_ = nowMs;
     scheduleNextBlink(nowMs, true);
-    metricsStartedMs_ = nowMs;
     forceRender_ = true;
     requiresFullClear_ = true;
-    Serial.printf(
-        "Avatar renderer: %d x %d, normalized scale %.3f, dirty rects\n",
-        M5.Display.width(), M5.Display.height(),
-        std::min(M5.Display.width(), M5.Display.height()) / kDesignSize);
     return ready_;
 }
 
@@ -777,7 +771,6 @@ void MimoFace::advanceTimeline(uint32_t nowMs) {
 void MimoFace::completePlayback(uint32_t nowMs) {
     playbackComplete_ = true;
     if (returnToBase_) {
-        Serial.printf("Return to base: %s\n", spec(baseExpression_).name);
         play(baseExpression_, nowMs, spec(baseExpression_).defaultPlaybackMode,
              false);
     }
@@ -1203,7 +1196,6 @@ void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
         observingMirrored_ = !observingMirrored_;
         observingStartedMs_ = nowMs;
         lastAmbientExpression_ = ExpressionId::Idle;
-        Serial.printf("Ambient action: OBSERVING roll=%u\n", roll);
         return;
     }
 
@@ -1222,8 +1214,6 @@ void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
         observingMirrored_ = !observingMirrored_;
         observingStartedMs_ = nowMs;
         lastAmbientExpression_ = ExpressionId::Idle;
-        Serial.printf("Ambient action: OBSERVING roll=%u repeat=%s\n", roll,
-                      spec(selectedExpression).name);
         return;
     }
 
@@ -1233,8 +1223,6 @@ void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
     nextIdleBlinkIsDouble_ = false;
     ambientPlaybackActive_ = true;
     lastAmbientExpression_ = selectedExpression;
-    Serial.printf("Ambient action: %s roll=%u\n",
-                  spec(selectedExpression).name, roll);
 }
 
 void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
@@ -1599,7 +1587,6 @@ void MimoFace::clearDirtyRect(const DirtyRect &rect) {
 }
 
 void MimoFace::render(uint32_t nowMs) {
-    const uint32_t renderStartedUs = micros();
     updateInteraction(nowMs);
     const int width = M5.Display.width();
     const int height = M5.Display.height();
@@ -1823,46 +1810,6 @@ void MimoFace::render(uint32_t nowMs) {
     previousLeftBounds_ = leftBounds;
     previousRightBounds_ = rightBounds;
     previousBatteryBounds_ = currentBatteryBounds;
-    recordRenderMetrics(nowMs, renderStartedUs, micros());
-}
-
-void MimoFace::recordRenderMetrics(uint32_t nowMs, uint32_t renderStartedUs,
-                                   uint32_t renderFinishedUs) {
-    const uint32_t renderTimeUs = renderFinishedUs - renderStartedUs;
-    totalRenderTimeUs_ += renderTimeUs;
-    maximumRenderTimeUs_ = std::max(maximumRenderTimeUs_, renderTimeUs);
-    ++metricsFrameCount_;
-
-    if (previousRenderStartedUs_ != 0) {
-        const uint32_t intervalUs = renderStartedUs - previousRenderStartedUs_;
-        totalFrameIntervalUs_ += intervalUs;
-        maximumFrameIntervalUs_ = std::max(maximumFrameIntervalUs_, intervalUs);
-    }
-    previousRenderStartedUs_ = renderStartedUs;
-
-    const uint32_t windowMs = nowMs - metricsStartedMs_;
-    if (windowMs < kMetricsReportIntervalMs || metricsFrameCount_ == 0)
-        return;
-
-    const float fps = metricsFrameCount_ * 1000.0f / windowMs;
-    const float averageRenderMs =
-        totalRenderTimeUs_ / (metricsFrameCount_ * 1000.0f);
-    const uint32_t intervalCount =
-        metricsFrameCount_ > 1 ? metricsFrameCount_ - 1 : 1;
-    const float averageIntervalMs =
-        totalFrameIntervalUs_ / (intervalCount * 1000.0f);
-    Serial.printf("[avatar perf] fps=%.1f render_avg=%.2fms render_max=%.2fms "
-                  "frame_avg=%.2fms frame_max=%.2fms\n",
-                  fps, averageRenderMs, maximumRenderTimeUs_ / 1000.0f,
-                  averageIntervalMs, maximumFrameIntervalUs_ / 1000.0f);
-
-    metricsStartedMs_ = nowMs;
-    metricsFrameCount_ = 0;
-    totalRenderTimeUs_ = 0;
-    maximumRenderTimeUs_ = 0;
-    totalFrameIntervalUs_ = 0;
-    maximumFrameIntervalUs_ = 0;
-    previousRenderStartedUs_ = 0;
 }
 
 void MimoFace::update(uint32_t nowMs) {
