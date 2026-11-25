@@ -12,7 +12,6 @@ namespace {
 constexpr uint8_t kIoeAddress = 0x4F;
 constexpr uint8_t kVibrationPwmRegister = 0x1B;
 constexpr uint32_t kIoeBusFrequency = M5IOE1_I2C_FREQ_100K;
-constexpr uint32_t kDiagnosticRefreshIntervalMs = 100;
 constexpr uint32_t kImuInteractionIntervalMs = 20;
 constexpr uint32_t kPowerStatusPollIntervalMs = 250;
 constexpr uint32_t kChargingLevelRefreshIntervalMs = 15000;
@@ -40,10 +39,7 @@ M5IOE1 ioe;
 M5PM1 powerManager;
 MimoFace mimoFace;
 bool vibrationReady = false;
-bool diagnosticMode = false;
-bool diagnosticToggleLatched = false;
 uint32_t vibrationStopsAtMs = 0;
-uint32_t lastDiagnosticRefreshMs = 0;
 uint32_t lastImuInteractionMs = 0;
 uint32_t lastPowerStatusPollMs = 0;
 uint32_t lastChargingLevelRefreshMs = 0;
@@ -68,7 +64,6 @@ uint8_t shakeSwingCount = 0;
 int8_t previousShakeDirection = 0;
 uint32_t shakeSequenceStartedMs = 0;
 uint32_t lastStrongShakeMs = 0;
-String lastDiagnosticEvent = "Waiting for input";
 String serialCommand;
 GestureAxis gestureAxis = GestureAxis::None;
 bool gestureCommitted = false;
@@ -86,61 +81,6 @@ void resetShakeSequence() {
     lastStrongShakeMs = 0;
 }
 
-void setFont() {
-    M5.Display.setFont(&fonts::efontCN_16);
-    M5.Display.setTextSize(1);
-    M5.Display.setTextDatum(top_left);
-}
-
-void drawDiagnosticLine(int y, const String &label, const String &value,
-                        uint16_t color = TFT_WHITE) {
-    M5.Display.fillRect(46, y, 374, 22, TFT_BLACK);
-    M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
-    M5.Display.drawString(label, 46, y);
-    M5.Display.setTextColor(color, TFT_BLACK);
-    M5.Display.drawString(value, 156, y);
-}
-
-void drawDiagnosticFrame() {
-    M5.Display.fillScreen(TFT_BLACK);
-    const int cx = M5.Display.width() / 2;
-    const int cy = M5.Display.height() / 2;
-    M5.Display.drawCircle(cx, cy, min(cx, cy) - 3, TFT_DARKGREY);
-    M5.Display.drawCircle(cx, cy, min(cx, cy) - 12, TFT_NAVY);
-
-    setFont();
-    M5.Display.setTextDatum(top_center);
-    M5.Display.setTextColor(TFT_CYAN, TFT_BLACK);
-    M5.Display.drawString("Hardware Check", cx, 45);
-    M5.Display.setTextColor(TFT_DARKGREY, TFT_BLACK);
-    M5.Display.drawString("Hold B to return", cx, 72);
-    M5.Display.setTextDatum(top_left);
-
-    drawDiagnosticLine(112, "Display",
-                       String(M5.Display.width()) + " x " +
-                           String(M5.Display.height()),
-                       TFT_GREEN);
-    drawDiagnosticLine(146, "IMU", "initializing...");
-    drawDiagnosticLine(180, "Touch",
-                       M5.Touch.isEnabled() ? "enabled" : "not detected");
-    drawDiagnosticLine(214, "Vibration",
-                       vibrationReady ? "ready" : "not detected");
-    drawDiagnosticLine(264, "Last event", lastDiagnosticEvent, TFT_YELLOW);
-
-    M5.Display.setTextDatum(top_center);
-    M5.Display.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
-    M5.Display.drawString("A: vibrate", cx, 340);
-    M5.Display.drawString("B: redraw", cx, 370);
-    M5.Display.drawString("Touch: show coordinates", cx, 400);
-    M5.Display.setTextDatum(top_left);
-}
-
-void setDiagnosticEvent(const String &event) {
-    lastDiagnosticEvent = event;
-    drawDiagnosticLine(264, "Last event", lastDiagnosticEvent, TFT_YELLOW);
-    Serial.println(event);
-}
-
 void stopVibration() {
     if (!vibrationReady)
         return;
@@ -151,24 +91,18 @@ void stopVibration() {
 }
 
 void setupPowerButton() {
+    M5PM1::setLogLevel(M5PM1_LOG_LEVEL_NONE);
     const m5pm1_err_t initError = powerManager.begin(
         &M5.In_I2C, M5PM1_DEFAULT_ADDR, M5PM1_I2C_FREQ_100K);
-    if (initError != M5PM1_OK) {
-        Serial.printf("M5PM1 initialization failed: %d\n",
-                      static_cast<int>(initError));
+    if (initError != M5PM1_OK)
         return;
-    }
 
     // Keep the hardware power-on, double-click-off, and download actions, but
     // prevent a short press from resetting the running ESP32.
     const m5pm1_err_t buttonConfigError =
         powerManager.setSingleResetDisable(true);
-    if (buttonConfigError != M5PM1_OK) {
-        Serial.printf("Power button configuration failed: %d\n",
-                      static_cast<int>(buttonConfigError));
+    if (buttonConfigError != M5PM1_OK)
         return;
-    }
-    Serial.println("Power button single-click reset disabled");
 }
 
 void updateDisplayBrightness(uint32_t nowMs) {
@@ -217,7 +151,6 @@ void startVibration(uint8_t strength = 160, uint16_t durationMs = 45) {
     };
     if (!M5.In_I2C.writeRegister(kIoeAddress, kVibrationPwmRegister, pwmData,
                                  sizeof(pwmData), kIoeBusFrequency)) {
-        Serial.println("Vibration PWM write failed");
         return;
     }
     vibrationStopsAtMs = millis() + durationMs;
@@ -268,8 +201,6 @@ void handleChargingState(uint32_t nowMs) {
         if (externalPowerConnected) {
             const int32_t level = M5.Power.getBatteryLevel();
             mimoFace.setCharging(true, level, nowMs);
-            Serial.printf("External power detected: %dmV battery=%ld%%\n",
-                          vbusMillivolts, static_cast<long>(level));
         }
         return;
     }
@@ -279,9 +210,6 @@ void handleChargingState(uint32_t nowMs) {
         const int32_t level = M5.Power.getBatteryLevel();
         mimoFace.setCharging(externalPowerConnected, level, nowMs);
         lastChargingLevelRefreshMs = nowMs;
-        Serial.printf("External power %s: %dmV battery=%ld%%\n",
-                      externalPowerConnected ? "connected" : "disconnected",
-                      vbusMillivolts, static_cast<long>(level));
         return;
     }
 
@@ -297,7 +225,6 @@ void trigger(ExpressionId expression, uint32_t nowMs,
              uint16_t firstTransitionMs = 0) {
     mimoFace.show(expression, nowMs, true, firstTransitionMs);
     startVibration();
-    Serial.printf("Expression: %s\n", mimoFace.activeName());
 }
 
 void handleProductTouch(uint32_t nowMs) {
@@ -338,8 +265,6 @@ void handleProductTouch(uint32_t nowMs) {
                 mimoFace.commitSwipe(direction, nowMs, kSwipeTransitionMs);
                 gestureCommitted = true;
                 startVibration(125, 35);
-                Serial.printf("Swipe commit: %s dx=%d\n", mimoFace.activeName(),
-                              deltaX);
             }
             return;
         }
@@ -352,8 +277,6 @@ void handleProductTouch(uint32_t nowMs) {
                                    : ExpressionId::Surprised,
                         nowMs, kSwipeTransitionMs);
                 gestureCommitted = true;
-                Serial.printf("Vertical swipe commit: %s dy=%d\n",
-                              mimoFace.activeName(), deltaY);
             }
             return;
         }
@@ -416,10 +339,6 @@ void handleImuInteraction(uint32_t nowMs) {
         neutralAccelX += screenAccelX / kImuCalibrationSamples;
         neutralAccelY += screenAccelY / kImuCalibrationSamples;
         ++imuCalibrationCount;
-        if (imuCalibrationCount == kImuCalibrationSamples) {
-            Serial.printf("IMU interaction ready: neutral x=%.2f y=%.2f\n",
-                          neutralAccelX, neutralAccelY);
-        }
     } else {
         // Roughly 0.28 g of tilt reaches full gaze travel. Neutral adaptation
         // is deliberately very slow so eyes keep looking in the chosen
@@ -466,8 +385,6 @@ void handleImuInteraction(uint32_t nowMs) {
                 previousShakeDirection = deltaX >= 0.0f ? 1 : -1;
                 shakeSequenceStartedMs = nowMs;
                 lastStrongShakeMs = nowMs;
-                Serial.printf("IMU horizontal swing 1/%u delta=%.2f\n",
-                              kRequiredShakeSwings, deltaX);
             }
         } else if (shakeSwingCount > 0) {
             const int8_t direction = deltaX >= 0.0f ? 1 : -1;
@@ -480,10 +397,6 @@ void handleImuInteraction(uint32_t nowMs) {
                 ++shakeSwingCount;
                 previousShakeDirection = direction;
                 lastStrongShakeMs = nowMs;
-                Serial.printf(
-                    "IMU horizontal swing %u/%u delta=%.2f gap=%lums\n",
-                    shakeSwingCount, kRequiredShakeSwings, deltaX,
-                    static_cast<unsigned long>(swingGapMs));
             }
         }
 
@@ -494,9 +407,6 @@ void handleImuInteraction(uint32_t nowMs) {
             mimoFace.play(ExpressionId::Dizzy, nowMs,
                           MimoFace::PlaybackMode::Loop, false, 150);
             startVibration(190, 80);
-            Serial.printf(
-                "IMU repeated horizontal shake -> DIZZY energy=%.2f\n",
-                shakeEnergy);
         }
         return;
     }
@@ -515,7 +425,6 @@ void handleImuInteraction(uint32_t nowMs) {
         if (mimoFace.activeExpression() == ExpressionId::Dizzy) {
             mimoFace.show(mimoFace.baseExpression(), nowMs, false, 260);
         }
-        Serial.println("IMU shake settled -> BASE");
     }
 }
 
@@ -527,81 +436,11 @@ void handleSerialCommands(uint32_t nowMs) {
                 continue;
             if (mimoFace.showFromCommand(serialCommand, nowMs)) {
                 startVibration();
-                Serial.printf("Command accepted: %s\n", mimoFace.activeName());
-            } else {
-                Serial.printf("Unknown command: %s\n", serialCommand.c_str());
             }
             serialCommand = "";
         } else if (serialCommand.length() < 32) {
             serialCommand += character;
         }
-    }
-}
-
-void refreshDiagnosticSensors() {
-    if (M5.Imu.update()) {
-        const auto imu = M5.Imu.getImuData();
-        char values[64];
-        snprintf(values, sizeof(values), "H %.2f  V %.2f  Z %.2f", imu.accel.y,
-                 imu.accel.x, imu.accel.z);
-        drawDiagnosticLine(146, "IMU", values, TFT_GREEN);
-    } else {
-        drawDiagnosticLine(146, "IMU", "no data", TFT_RED);
-    }
-
-    if (M5.Touch.getCount() > 0) {
-        const auto touch = M5.Touch.getDetail(0);
-        drawDiagnosticLine(180, "Touch",
-                           "x " + String(touch.x) + "  y " + String(touch.y),
-                           TFT_GREEN);
-    } else {
-        drawDiagnosticLine(180, "Touch",
-                           M5.Touch.isEnabled() ? "enabled" : "not detected",
-                           M5.Touch.isEnabled() ? TFT_GREEN : TFT_RED);
-    }
-}
-
-void setDiagnosticMode(bool enabled) {
-    diagnosticMode = enabled;
-    stopVibration();
-    if (diagnosticMode) {
-        drawDiagnosticFrame();
-        Serial.println("Diagnostic mode entered");
-    } else {
-        mimoFace.invalidate();
-        Serial.println("Expression mode entered");
-    }
-}
-
-void handleDiagnosticInput(uint32_t nowMs) {
-    if (M5.BtnA.wasClicked()) {
-        setDiagnosticEvent("Button A clicked");
-        startVibration(180, 70);
-    }
-    if (M5.BtnB.wasClicked()) {
-        lastDiagnosticEvent = "Button B clicked";
-        drawDiagnosticFrame();
-        Serial.println(lastDiagnosticEvent);
-    }
-
-    const auto touch = M5.Touch.getDetail(0);
-    if (touch.wasPressed()) {
-        setDiagnosticEvent("Touch " + String(touch.x) + "," + String(touch.y));
-    }
-
-    if (nowMs - lastDiagnosticRefreshMs >= kDiagnosticRefreshIntervalMs) {
-        lastDiagnosticRefreshMs = nowMs;
-        refreshDiagnosticSensors();
-    }
-}
-
-void handleDiagnosticToggle() {
-    const bool diagnosticHeld = M5.BtnB.pressedFor(1000);
-    if (diagnosticHeld && !diagnosticToggleLatched) {
-        diagnosticToggleLatched = true;
-        setDiagnosticMode(!diagnosticMode);
-    } else if (!M5.BtnB.isPressed()) {
-        diagnosticToggleLatched = false;
     }
 }
 
@@ -626,19 +465,11 @@ void setup() {
         M5.Display.setTextDatum(middle_center);
         M5.Display.drawString("Avatar buffer failed", M5.Display.width() / 2,
                               M5.Display.height() / 2);
-        Serial.println("Avatar sprite allocation failed");
     }
 
     lastDisplayActivityMs = millis();
     lastBrightnessUpdateMs = lastDisplayActivityMs;
 
-    Serial.println("Expression device started");
-    Serial.println(
-        "Commands: idle listening thinking happy excited curious confused "
-        "angry surprised sad sleepy dizzy");
-    Serial.println("Playback test: once|loop|pingpong <expression>");
-    Serial.println("Button A: battery level");
-    Serial.println("Hold Button B for hardware diagnostics");
 }
 
 void loop() {
@@ -647,23 +478,16 @@ void loop() {
     updateDisplayBrightness(nowMs);
     updateVibration(nowMs);
     handleChargingState(nowMs);
-    handleDiagnosticToggle();
 
-    if (diagnosticMode) {
-        handleDiagnosticInput(nowMs);
-    } else {
-        if (M5.BtnA.wasClicked()) {
-            const int32_t batteryLevel = M5.Power.getBatteryLevel();
-            mimoFace.showBattery(batteryLevel, nowMs);
-            startVibration(110, 30);
-            Serial.printf("Battery level: %ld%%\n",
-                          static_cast<long>(batteryLevel));
-        }
-        handleProductTouch(nowMs);
-        handleImuInteraction(nowMs);
-        handleSerialCommands(nowMs);
-        mimoFace.update(nowMs);
+    if (M5.BtnA.wasClicked()) {
+        const int32_t batteryLevel = M5.Power.getBatteryLevel();
+        mimoFace.showBattery(batteryLevel, nowMs);
+        startVibration(110, 30);
     }
+    handleProductTouch(nowMs);
+    handleImuInteraction(nowMs);
+    handleSerialCommands(nowMs);
+    mimoFace.update(nowMs);
 
     // A short cooperative yield keeps input responsive without quantizing the
     // 60 fps renderer onto a coarse 5 ms loop cadence.
