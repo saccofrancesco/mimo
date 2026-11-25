@@ -168,8 +168,6 @@ class MimoFace {
     DirtyRect batteryBounds(float reveal) const;
     void clearDirtyRect(const DirtyRect &rect);
     float blinkScale(uint32_t nowMs);
-    void recordRenderMetrics(uint32_t nowMs, uint32_t renderStartedUs,
-                             uint32_t renderFinishedUs);
 
     bool ready_ = false;
     bool forceRender_ = true;
@@ -244,13 +242,6 @@ class MimoFace {
     int8_t swipePreviewDirection_ = 0;
     uint32_t lastInteractionUpdateMs_ = 0;
     uint32_t nextFrameUs_ = 0;
-    uint32_t metricsStartedMs_ = 0;
-    uint32_t metricsFrameCount_ = 0;
-    uint32_t totalRenderTimeUs_ = 0;
-    uint32_t maximumRenderTimeUs_ = 0;
-    uint32_t totalFrameIntervalUs_ = 0;
-    uint32_t maximumFrameIntervalUs_ = 0;
-    uint32_t previousRenderStartedUs_ = 0;
     DirtyRect previousLeftBounds_{};
     DirtyRect previousRightBounds_{};
     DirtyRect previousBatteryBounds_{};
