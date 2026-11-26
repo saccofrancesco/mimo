@@ -14,7 +14,10 @@ namespace {
 // Power, gesture, and shake thresholds are local to Mimo's home interactions.
 constexpr uint32_t kImuInteractionIntervalMs = 20;
 constexpr uint32_t kPowerStatusPollIntervalMs = 250;
-constexpr uint32_t kChargingLevelRefreshIntervalMs = 15000;
+constexpr uint32_t kBatterySampleIntervalMs = 2000;
+constexpr uint32_t kChargingEstimateStepIntervalMs = 90000;
+constexpr uint32_t kDischargingEstimateStepIntervalMs = 30000;
+constexpr uint32_t kPostChargeSettleIntervalMs = 10000;
 constexpr uint32_t kShakeReleaseDelayMs = 650;
 constexpr uint32_t kShakeSequenceTimeoutMs = 1500;
 constexpr uint32_t kShakeMaximumSwingGapMs = 480;
@@ -50,9 +53,12 @@ void MimoInteractions::update(uint32_t nowMs, bool buttonAClicked) {
     // Charging, battery display, touch, IMU, and serial commands run only on
     // Mimo's home screen; the app coordinator pauses them in menus and games.
     handleChargingState(nowMs);
+    if (updateBatteryEstimate(nowMs)) {
+        // Battery estimates are shared by the button pill and charge indicator.
+        face_.setCharging(externalPowerConnected_, batteryEstimate_, nowMs);
+    }
     if (buttonAClicked) {
-        const int32_t batteryLevel = M5.Power.getBatteryLevel();
-        face_.showBattery(batteryLevel, nowMs);
+        face_.showBattery(batteryEstimate_, nowMs);
         device_.vibrate(110, 30);
     }
     handleTouch(nowMs);
@@ -83,28 +89,79 @@ void MimoInteractions::handleChargingState(uint32_t nowMs) {
     if (!powerStateInitialized_) {
         powerStateInitialized_ = true;
         externalPowerConnected_ = connected;
-        lastChargingLevelRefreshMs_ = nowMs;
-        if (externalPowerConnected_) {
-            const int32_t level = M5.Power.getBatteryLevel();
-            face_.setCharging(true, level, nowMs);
-        }
+        face_.setCharging(externalPowerConnected_, batteryEstimate_, nowMs);
         return;
     }
 
     if (connected != externalPowerConnected_) {
         externalPowerConnected_ = connected;
-        const int32_t level = M5.Power.getBatteryLevel();
-        face_.setCharging(externalPowerConnected_, level, nowMs);
-        lastChargingLevelRefreshMs_ = nowMs;
-        return;
+        batteryAdjustmentActive_ = false;
+        if (externalPowerConnected_) {
+            waitingForPostChargeSettle_ = false;
+        } else {
+            // Battery voltage can take a moment to settle after USB is removed.
+            waitingForPostChargeSettle_ = true;
+            powerDisconnectedAtMs_ = nowMs;
+        }
+        face_.setCharging(externalPowerConnected_, batteryEstimate_, nowMs);
+    }
+}
+
+bool MimoInteractions::updateBatteryEstimate(uint32_t nowMs) {
+    // Sample the PMIC at a steady rate; its percentage is derived from voltage.
+    if (batterySampleInitialized_ &&
+        nowMs - lastBatterySampleMs_ < kBatterySampleIntervalMs) {
+        return false;
+    }
+    batterySampleInitialized_ = true;
+    lastBatterySampleMs_ = nowMs;
+
+    const int32_t measuredLevel = M5.Power.getBatteryLevel();
+    if (measuredLevel < 0 || measuredLevel > 100)
+        return false;
+    sampledBatteryLevel_ = static_cast<int16_t>(measuredLevel);
+
+    // At startup, use the first valid sample as the initial reference point.
+    if (batteryEstimate_ < 0) {
+        if (sampledBatteryLevel_ < 0)
+            return false;
+        batteryEstimate_ = sampledBatteryLevel_;
+        batteryAdjustmentActive_ = false;
+        return true;
+    }
+    if (sampledBatteryLevel_ < 0)
+        return false;
+
+    if (waitingForPostChargeSettle_) {
+        if (nowMs - powerDisconnectedAtMs_ < kPostChargeSettleIntervalMs)
+            return false;
+        waitingForPostChargeSettle_ = false;
     }
 
-    if (externalPowerConnected_ &&
-        nowMs - lastChargingLevelRefreshMs_ >=
-            kChargingLevelRefreshIntervalMs) {
-        lastChargingLevelRefreshMs_ = nowMs;
-        face_.setCharging(true, M5.Power.getBatteryLevel(), nowMs);
+    if (sampledBatteryLevel_ == batteryEstimate_) {
+        batteryAdjustmentActive_ = false;
+        return false;
     }
+
+    // Charging voltage can jump as soon as external power is connected.
+    // Cap all changes while connected, and ease unplugged readings after their
+    // settling period so neither condition causes a sudden displayed jump.
+    if (!batteryAdjustmentActive_) {
+        batteryAdjustmentActive_ = true;
+        batteryAdjustmentStartedMs_ = nowMs;
+        return false;
+    }
+    const uint32_t adjustmentIntervalMs =
+        externalPowerConnected_ ? kChargingEstimateStepIntervalMs
+                                : kDischargingEstimateStepIntervalMs;
+    if (nowMs - batteryAdjustmentStartedMs_ < adjustmentIntervalMs)
+        return false;
+
+    batteryEstimate_ += sampledBatteryLevel_ > batteryEstimate_ ? 1 : -1;
+    batteryAdjustmentStartedMs_ = nowMs;
+    if (sampledBatteryLevel_ == batteryEstimate_)
+        batteryAdjustmentActive_ = false;
+    return true;
 }
 
 void MimoInteractions::triggerExpression(ExpressionId expression,
