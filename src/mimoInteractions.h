@@ -24,6 +24,7 @@ class MimoInteractions {
 
     void resetShakeSequence();
     void handleChargingState(uint32_t nowMs);
+    bool updateBatteryEstimate(uint32_t nowMs);
     void triggerExpression(ExpressionId expression, uint32_t nowMs,
                            uint16_t firstTransitionMs = 0);
     void handleTouch(uint32_t nowMs);
@@ -34,10 +35,17 @@ class MimoInteractions {
     DeviceServices &device_;
     // Poll and debounce power independently from the avatar's frame rate.
     uint32_t lastPowerStatusPollMs_ = 0;
-    uint32_t lastChargingLevelRefreshMs_ = 0;
+    uint32_t lastBatterySampleMs_ = 0;
+    uint32_t batteryAdjustmentStartedMs_ = 0;
+    uint32_t powerDisconnectedAtMs_ = 0;
+    int16_t sampledBatteryLevel_ = -1;
+    int16_t batteryEstimate_ = -1;
     bool powerStateInitialized_ = false;
     bool externalPowerConnected_ = false;
     bool externalPowerCandidate_ = false;
+    bool batterySampleInitialized_ = false;
+    bool batteryAdjustmentActive_ = false;
+    bool waitingForPostChargeSettle_ = false;
     uint8_t powerCandidateSamples_ = 0;
 
     // The IMU needs a neutral pose and recent samples for tilt and shake.
