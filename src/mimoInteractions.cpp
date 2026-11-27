@@ -51,7 +51,7 @@ void MimoInteractions::resetForExit() {
 
 void MimoInteractions::update(uint32_t nowMs, bool buttonAClicked) {
     // Charging, battery display, touch, IMU, and serial commands run only on
-    // Mimo's home screen; the app coordinator pauses them in menus and games.
+    // Mimo's home screen; the app coordinator pauses them during transitions.
     handleChargingState(nowMs);
     if (updateBatteryEstimate(nowMs)) {
         // Battery estimates are shared by the button pill and charge indicator.
