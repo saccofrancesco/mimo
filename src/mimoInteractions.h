@@ -8,8 +8,7 @@ class DeviceServices;
 class MimoFace;
 enum class ExpressionId : uint8_t;
 
-// Converts home-screen buttons, touch, motion, and power changes into face
-// expressions. Games receive their own input through main.cpp.
+// Translates home-screen input and power changes into Mimo behavior.
 class MimoInteractions {
   public:
     MimoInteractions(MimoFace &face, DeviceServices &device)
