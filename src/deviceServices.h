@@ -6,7 +6,7 @@
 #include <M5PM1.h>
 #include <M5Unified.h>
 
-// Hardware behavior shared by the home screen and games.
+// Hardware services used by Mimo's home screen.
 class DeviceServices {
   public:
     // Initialize after M5.begin(); update once per loop iteration.
