@@ -59,7 +59,7 @@ void DeviceServices::setupPowerButton() {
 }
 
 void DeviceServices::updateBrightness(uint32_t nowMs) {
-    // Any button or touch resets the idle timer, including while a game runs.
+    // Any button or touch resets the idle timer while the display is active.
     const bool touchActive =
         M5.Touch.isEnabled() && M5.Touch.getDetail(0).isPressed();
     if (M5.BtnA.isPressed() || M5.BtnB.isPressed() || touchActive)
