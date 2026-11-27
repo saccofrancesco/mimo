@@ -23,7 +23,7 @@ enum class ExpressionId : uint8_t {
 };
 
 // Owns Mimo's expression timeline, ambient motion, and direct display drawing.
-// Input interpretation and game rules live in their own modules.
+// Home-screen input interpretation lives in MimoInteractions.
 class MimoFace {
   public:
     enum class Easing : uint8_t { Smooth, Snappy, Spring };
@@ -129,7 +129,7 @@ class MimoFace {
     void setCharging(bool charging, int32_t percentage, uint32_t nowMs);
     void invalidate();
 
-    // The app waits for the final exit frame before drawing the game menu.
+    // The app waits for the final exit frame before animating Mimo back in.
     ExpressionId activeExpression() const { return targetExpression_; }
     ExpressionId baseExpression() const { return baseExpression_; }
     const char *activeName() const;
