@@ -14,6 +14,7 @@ constexpr uint16_t kReturnToMimoDurationMs = 280;
 enum class AppMode : uint8_t {
     Mimo,
     LeavingMimo,
+    DismissedMimo,
     ReturningToMimo,
 };
 
@@ -22,6 +23,7 @@ DeviceServices device;
 MimoInteractions interactions(mimoFace, device);
 AppMode appMode = AppMode::Mimo;
 uint32_t appModeStartedMs = 0;
+ExpressionId expressionBeforeDismissal = ExpressionId::Idle;
 
 bool deadlineReached(uint32_t now, uint32_t deadline) {
     // Signed subtraction keeps deadline checks correct across millis() wrap.
@@ -29,7 +31,8 @@ bool deadlineReached(uint32_t now, uint32_t deadline) {
 }
 
 void beginMimoExit(uint32_t nowMs) {
-    // Ignore home gestures during the exit animation, then bring Mimo back.
+    // Keep the visible expression so the next B press can restore it.
+    expressionBeforeDismissal = mimoFace.activeExpression();
     interactions.resetForExit();
     appMode = AppMode::LeavingMimo;
     mimoFace.dismiss(nowMs);
@@ -37,11 +40,11 @@ void beginMimoExit(uint32_t nowMs) {
 }
 
 void beginMimoReturn(uint32_t nowMs) {
-    // Clear the dismissed face before animating the idle expression back in.
+    // Clear the blank screen before restoring the expression from before exit.
     appMode = AppMode::ReturningToMimo;
     appModeStartedMs = nowMs;
     mimoFace.invalidate();
-    mimoFace.show(ExpressionId::Idle, nowMs, false,
+    mimoFace.show(expressionBeforeDismissal, nowMs, true,
                   kReturnToMimoDurationMs);
     device.vibrate(125, 35);
 }
@@ -83,6 +86,10 @@ void loop() {
         else
             interactions.update(nowMs, buttonAWasClicked);
         break;
+    case AppMode::DismissedMimo:
+        if (buttonBWasClicked)
+            beginMimoReturn(nowMs);
+        break;
     case AppMode::LeavingMimo:
     case AppMode::ReturningToMimo:
         break;
@@ -91,7 +98,7 @@ void loop() {
     mimoFace.update(nowMs);
 
     if (appMode == AppMode::LeavingMimo && mimoFace.isDismissed()) {
-        beginMimoReturn(nowMs);
+        appMode = AppMode::DismissedMimo;
     } else if (appMode == AppMode::ReturningToMimo &&
                deadlineReached(nowMs,
                                appModeStartedMs + kReturnToMimoDurationMs)) {
