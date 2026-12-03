@@ -128,11 +128,6 @@ const MimoFace::MotionProfile kSadMotion =
                oscillator(0.0f, 1.2f, 0.48f), oscillator(2.0f, 1.0f, 0.5f),
                oscillator(1.0f, 0.0025f, 0.62f), 300, 460);
 
-const MimoFace::MotionProfile kExitMotion = makeMotion(
-    oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
-    oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
-    oscillator(1.0f, 0.0f, 0.0f), 100, 0);
-
 constexpr MimoFace::BlinkSettings kNaturalBlink = {true, 2600, 3400,
                                                    6200, 112,  168};
 constexpr MimoFace::BlinkSettings kExpressiveBlink = {true, 1200, 1800,
@@ -345,23 +340,6 @@ const MimoFace::Keyframe kDizzyFrames[] = {
      280, 160, MimoFace::Easing::Smooth},
 };
 
-// Dip, look back over one shoulder, then pinch down to a point.
-const MimoFace::Keyframe kExitFrames[] = {
-    {makePose(eye(-177, 1, 219, 153, 9),
-              eye(177, 0, 219, 161, 9), 1, 0, 18),
-     140, 55, MimoFace::Easing::Smooth},
-    {makePose(eye(-166, -2, 175, 261, 0, -3, 0, -0.51f),
-              eye(171, -6, 188, 272, 0, 3, 0, -0.49f),
-              0.93f, 19, -24, 8, -2, 4),
-     190, 100, MimoFace::Easing::Snappy},
-    {makePose(eye(-105, 2, 160, 79, -4),
-              eye(105, 1, 158, 76, -4), 0.49f, 4, 10),
-     230, 0, MimoFace::Easing::Fall},
-    {makePose(eye(-23, 0, 45, 43),
-              eye(23, 0, 45, 43), 0.13f, 0, 12),
-     125, 30, MimoFace::Easing::Snappy},
-};
-
 // The pupils converge on the connector, then follow the lift of the face.
 const MimoFace::Keyframe kPlugInFrames[] = {
     {makePose(eye(-184, 6, 198, 252, 0, -3, 0.06f, 0.67f, 0.88f),
@@ -408,8 +386,6 @@ const MimoFace::ExpressionSpec kExpressions[] = {
      kSleepyMotion, false},
     {"DIZZY", kDizzyFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
      kDizzyMotion, false},
-    {"EXIT", kExitFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
-     kExitMotion, false},
 };
 
 static_assert(sizeof(kExpressions) / sizeof(kExpressions[0]) ==
@@ -742,18 +718,6 @@ void MimoFace::show(ExpressionId expression, uint32_t nowMs, bool autoReturn,
     play(expression, nowMs, mode, autoReturn, firstTransitionMs);
 }
 
-void MimoFace::dismiss(uint32_t nowMs) {
-    if (!ready_)
-        return;
-
-    releaseTouch();
-    releaseSwipe();
-    setTiltTarget(0.0f, 0.0f);
-    setShakeTarget(0.0f, 0.0f, 0.0f);
-    chargingAnimationActive_ = false;
-    play(ExpressionId::Exit, nowMs, PlaybackMode::Once, false);
-}
-
 void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
                     bool returnToBase, uint16_t firstTransitionMs) {
     if (!ready_)
@@ -857,7 +821,7 @@ void MimoFace::completePlayback(uint32_t nowMs) {
 ExpressionId MimoFace::adjacentExpression(int8_t direction) const {
     int index = static_cast<int>(browseExpression_) + (direction < 0 ? -1 : 1);
     const int lastBrowsableExpression =
-        static_cast<int>(ExpressionId::Exit) - 1;
+        static_cast<int>(ExpressionId::Count) - 1;
     if (index > lastBrowsableExpression)
         index = 1;
     if (index <= 0)
@@ -1580,20 +1544,16 @@ void MimoFace::render(uint32_t nowMs) {
         clearDirtyRect(mergeRects(previousLeftBounds_, leftBounds));
         clearDirtyRect(mergeRects(previousRightBounds_, rightBounds));
     }
-    const bool faceHasDismissed =
-        targetExpression_ == ExpressionId::Exit && playbackComplete_;
-    if (!faceHasDismissed) {
-        drawEye(face.left, face.centerX, face.centerY, face.blink);
-        drawEye(face.right, face.centerX, face.centerY, face.blink);
-        if (face.dizzy > 0) {
-            drawDizzyEyePattern(face.left, face.centerX, face.centerY, -1,
-                                nowMs, face.dizzy);
-            drawDizzyEyePattern(face.right, face.centerX, face.centerY, 1,
-                                nowMs, face.dizzy);
-            if (face.dizzy >= 1.0f) {
-                drawDizzyLightning(face.left, face.centerX, face.centerY, -1, nowMs);
-                drawDizzyLightning(face.right, face.centerX, face.centerY, 1, nowMs);
-            }
+    drawEye(face.left, face.centerX, face.centerY, face.blink);
+    drawEye(face.right, face.centerX, face.centerY, face.blink);
+    if (face.dizzy > 0) {
+        drawDizzyEyePattern(face.left, face.centerX, face.centerY, -1,
+                            nowMs, face.dizzy);
+        drawDizzyEyePattern(face.right, face.centerX, face.centerY, 1,
+                            nowMs, face.dizzy);
+        if (face.dizzy >= 1.0f) {
+            drawDizzyLightning(face.left, face.centerX, face.centerY, -1, nowMs);
+            drawDizzyLightning(face.right, face.centerX, face.centerY, 1, nowMs);
         }
     }
     M5.Display.endWrite();

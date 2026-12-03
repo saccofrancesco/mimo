@@ -4,7 +4,6 @@
 
 #include <M5Unified.h>
 
-// Exit is an internal transition; touch browsing cycles through the others.
 enum class ExpressionId : uint8_t {
     Idle = 0,
     Listening,
@@ -18,7 +17,6 @@ enum class ExpressionId : uint8_t {
     Sad,
     Sleepy,
     Dizzy,
-    Exit,
     Count,
 };
 
@@ -96,12 +94,11 @@ class MimoFace {
         bool persistent;
     };
 
-    // Expression playback and the exit transition.
+    // Expression playback.
     bool begin();
     void update(uint32_t nowMs);
     void show(ExpressionId expression, uint32_t nowMs, bool autoReturn = true,
               uint16_t firstTransitionMs = 0);
-    void dismiss(uint32_t nowMs);
     void play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
               bool returnToBase = false, uint16_t firstTransitionMs = 0);
     void next(uint32_t nowMs, uint16_t firstTransitionMs = 0);
@@ -123,14 +120,10 @@ class MimoFace {
     void reactToPowerConnection(uint32_t nowMs);
     void invalidate();
 
-    // The app waits for the final exit frame before animating Mimo back in.
     ExpressionId activeExpression() const { return targetExpression_; }
     ExpressionId baseExpression() const { return baseExpression_; }
     const char *activeName() const;
     bool ready() const { return ready_; }
-    bool isDismissed() const {
-        return targetExpression_ == ExpressionId::Exit && playbackComplete_;
-    }
 
   private:
     // Track the affected pixels so animation clears only the previous drawing.
