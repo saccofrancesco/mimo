@@ -16,7 +16,6 @@ class MimoInteractions {
 
     // Call only while the home Mimo screen owns input.
     void update(uint32_t nowMs);
-    void resetForExit();
 
   private:
     enum class GestureAxis : uint8_t { None, Horizontal, Vertical };

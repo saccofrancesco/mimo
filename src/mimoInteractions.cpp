@@ -36,15 +36,6 @@ void MimoInteractions::resetShakeSequence() {
     lastStrongShakeMs_ = 0;
 }
 
-void MimoInteractions::resetForExit() {
-    // Discard an unfinished shake or swipe before the menu takes over input.
-    shakeReactionActive_ = false;
-    shakeQuietStartedMs_ = 0;
-    resetShakeSequence();
-    gestureAxis_ = GestureAxis::None;
-    gestureCommitted_ = false;
-}
-
 void MimoInteractions::update(uint32_t nowMs) {
     handleChargingState(nowMs);
     handleTouch(nowMs);
