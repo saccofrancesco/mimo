@@ -340,22 +340,23 @@ const MimoFace::Keyframe kDizzyFrames[] = {
      280, 160, MimoFace::Easing::Smooth},
 };
 
-// The pupils converge on the connector, then follow the lift of the face.
+// The pupils converge on the connector at the top of the port-up display,
+// then follow the face as it springs away from the contact.
 const MimoFace::Keyframe kPlugInFrames[] = {
-    {makePose(eye(-184, 6, 198, 252, 0, -3, 0.06f, 0.67f, 0.88f),
-              eye(184, 6, 198, 252, 0, 3, 0.06f, -0.67f, 0.88f)),
+    {makePose(eye(-184, -6, 198, 252, 0, -3, 0.06f, 0.67f, -0.88f),
+              eye(184, -6, 198, 252, 0, 3, 0.06f, -0.67f, -0.88f)),
      120, 160, MimoFace::Easing::Snappy},
     // Compress into the contact and hold for an instant before the jolt.
-    {makePose(eye(-167, 8, 226, 68, -24, -4),
-              eye(167, 8, 226, 68, -24, 4), 0.98f, 0, 24),
+    {makePose(eye(-167, -8, 226, 68, -24, -4),
+              eye(167, -8, 226, 68, -24, 4), 0.98f, 0, -24),
      175, 65, MimoFace::Easing::Smooth},
-    {makePose(eye(-174, -2, 145, 329, 0, -4, 0, 0.14f, -0.52f),
-              eye(174, -2, 145, 329, 0, 4, 0, -0.14f, -0.52f),
-              1.02f, 0, -35),
+    {makePose(eye(-174, 2, 145, 329, 0, -4, 0, 0.14f, 0.52f),
+              eye(174, 2, 145, 329, 0, 4, 0, -0.14f, 0.52f),
+              1.02f, 0, 35),
      170, 100, MimoFace::Easing::Spring},
     // A long exhale releases the stretch into soft, upturned lids.
-    {makePose(eye(-183, 3, 223, 51, 41, -2),
-              eye(183, 3, 223, 51, 41, 2), 1, 0, 6),
+    {makePose(eye(-183, -3, 223, 51, 41, -2),
+              eye(183, -3, 223, 51, 41, 2), 1, 0, -6),
      390, 350, MimoFace::Easing::Smooth},
 };
 constexpr uint16_t kPlugInReleaseMs = 320;
