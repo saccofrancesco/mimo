@@ -37,7 +37,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 ## 💡 Why Mimo Stands Out
 
 - **A face with personality** – Twelve expressions, blinking, ambient attention, and smooth transitions bring Mimo to life.
-- **Made for the StopWatch** – Uses its round AMOLED display, touchscreen, buttons, IMU, USB power detection, and vibration motor.
+- **Made for the StopWatch** – Uses its round AMOLED display, touchscreen, buttons, IMU, USB power detection, and vibration motor. Wear it with the USB port and lanyard hole at the top.
 - **Interactive by design** – Touch, gestures, tilt, and shakes each give Mimo a different way to respond.
 - **Built with C++ and PlatformIO** – A small firmware project using M5Stack's device libraries.
 
@@ -49,7 +49,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 - **Idle personality** – Mimo glances around and blinks at irregular intervals. After a double blink it may stay idle, look around, or play Listening, Thinking, Excited, Curious, Confused, or Sad. Random choices skip the last animation played, including one you selected yourself.
 - **Touch reactions** – Tap, hold, and swipe to change expressions or move Mimo's gaze.
 - **Motion reactions** – Tilt the StopWatch to guide Mimo's gaze or shake it to trigger a dizzy reaction.
-- **Charging reaction** – When USB power connects, Mimo glances down, squeezes its eyes shut, and springs awake.
+- **Charging reaction** – When USB power connects, Mimo glances up toward the port, squeezes its eyes shut, and springs awake.
 - **Haptic feedback** – The built-in vibration motor responds to key interactions.
 - **Serial control** – Trigger expressions from a serial monitor or another serial client.
 
