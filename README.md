@@ -37,7 +37,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 ## 💡 Why Mimo Stands Out
 
 - **A face with personality** – Twelve expressions, blinking, ambient attention, and smooth transitions bring Mimo to life.
-- **Made for the StopWatch** – Uses its round AMOLED display, touchscreen, buttons, IMU, battery monitoring, and vibration motor.
+- **Made for the StopWatch** – Uses its round AMOLED display, touchscreen, buttons, IMU, USB power detection, and vibration motor.
 - **Interactive by design** – Touch, gestures, tilt, and shakes each give Mimo a different way to respond.
 - **Built with C++ and PlatformIO** – A small firmware project using M5Stack's device libraries.
 
@@ -49,7 +49,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 - **Idle personality** – Mimo bobs subtly, blinks, and shifts its attention.
 - **Touch reactions** – Tap, hold, and swipe to change expressions or move Mimo's gaze.
 - **Motion reactions** – Tilt the StopWatch to guide Mimo's gaze or shake it to trigger a dizzy reaction.
-- **Battery and charging feedback** – Button A reveals the battery level; charging gets its own animation.
+- **Charging reaction** – When USB power connects, Mimo glances down, squeezes its eyes shut, and springs awake.
 - **Haptic feedback** – The built-in vibration motor responds to key interactions.
 - **Dismiss and restore** – Press Button B to animate Mimo away and leave the screen blank; press it again to restore the previous expression.
 - **Serial control** – Trigger expressions from a serial monitor or another serial client.
@@ -69,7 +69,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 | Swipe down | Shows Sleepy. |
 | Tilt the device | Moves Mimo's gaze with the StopWatch. |
 | Shake the device | Triggers a dizzy reaction. |
-| Button A | Shows battery status. |
+| Connect USB power | Plays the charging reaction once. |
 | Button B | Plays the dismiss animation; press again to restore Mimo. |
 
 ---
