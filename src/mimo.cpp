@@ -13,12 +13,11 @@ constexpr float kPi = 3.14159265358979323846f;
 constexpr float kDesignSize = 1000.0f;
 constexpr float kEyeSizeMultiplier = 1.30f;
 constexpr uint32_t kFrameIntervalUs = 16667;
-constexpr uint16_t kDoubleBlinkGapMs = 120;
 constexpr uint16_t kObservingDurationMs = 2400;
-constexpr uint8_t kAmbientObservingWeight = 55;
-constexpr uint8_t kAmbientThinkingWeight = 22;
-constexpr uint8_t kAmbientHappyWeight = 17;
-constexpr uint8_t kAmbientSleepyWeight = 6;
+constexpr uint16_t kExpressionEntryMs = 220;
+constexpr uint16_t kAmbientEntryMs = 380;
+constexpr uint8_t kDoubleBlinkPercent = 40;
+constexpr uint8_t kStayIdlePercent = 20;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // Gray outlines separate the moving rings and sparks in the dizzy effect.
@@ -31,11 +30,6 @@ constexpr float kTiltLeadTravelX = 34.0f;
 constexpr float kTiltLeadTravelY = 28.0f;
 constexpr float kShakeTravelX = 58.0f;
 constexpr float kShakeTravelY = 44.0f;
-
-static_assert(kAmbientObservingWeight + kAmbientThinkingWeight +
-                      kAmbientHappyWeight + kAmbientSleepyWeight ==
-                  100,
-              "Ambient action weights must total 100 percent");
 
 // Eye shapes use design units. Bend lifts the ends when negative and the
 // middle when positive. Lid and pupil coordinates are fractions of eye size.
@@ -771,18 +765,28 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     playbackDirection_ = 1;
     playbackComplete_ = false;
     expressionStartedMs_ = nowMs;
+    const ExpressionSpec &expressionSpec = spec(expression);
+    const uint16_t entryMs = firstTransitionMs ? firstTransitionMs :
+        std::max(kExpressionEntryMs, expressionSpec.keyframes[0].transitionMs);
     expressionEndsAtMs_ = 0;
     if (returnToBase_) {
-        const ExpressionSpec &expressionSpec = spec(expression);
-        expressionEndsAtMs_ = nowMs;
-        for (uint8_t index = 0; index < expressionSpec.keyframeCount; ++index) {
-            expressionEndsAtMs_ +=
-                expressionSpec.keyframes[index].transitionMs +
-                expressionSpec.keyframes[index].holdMs;
+        expressionEndsAtMs_ = nowMs + entryMs + expressionSpec.keyframes[0].holdMs;
+        for (uint8_t index = 1; index < expressionSpec.keyframeCount; ++index) {
+            expressionEndsAtMs_ += expressionSpec.keyframes[index].transitionMs +
+                                   expressionSpec.keyframes[index].holdMs;
         }
     }
     scheduleNextBlink(nowMs, true);
-    startKeyframe(0, nowMs, firstTransitionMs);
+    startKeyframe(0, nowMs, entryMs);
+    if (previousLeftBounds_.valid) {
+        outgoing_ = displayed_;
+        handoffMs_ = entryMs;
+        // The renderer blends to the composed first drawing. Applying the
+        // keyframe easing too would ease this same transition twice.
+        fromPose_ = targetPose_;
+    } else {
+        handoffMs_ = 0;
+    }
     forceRender_ = true;
 }
 
@@ -963,11 +967,6 @@ void MimoFace::commitSwipe(int8_t direction, uint32_t nowMs,
         return;
 
     const ExpressionId target = adjacentExpression(direction);
-    const Pose &previewPose = spec(target).keyframes[0].pose;
-    if (swipePreviewAmount_ > 0.01f) {
-        currentPose_ = interpolate(currentPose_, previewPose,
-                                   swipePreviewAmount_, Easing::Smooth);
-    }
     // Keep the swipe offset active after the expression changes. The same
     // finger may continue moving, so the new face must remain attached to it
     // until releaseSwipe() is called on finger-up.
@@ -1156,19 +1155,14 @@ void MimoFace::scheduleNextBlink(uint32_t nowMs, bool useInitialDelay) {
         return;
     }
 
-    // Alternate single and double blinks while idle. Expressions retain their
-    // own blink cadence so a reaction is not interrupted by the idle accent.
-    if (targetExpression_ == ExpressionId::Idle) {
-        secondBlinkPending_ = nextIdleBlinkIsDouble_;
-        nextIdleBlinkIsDouble_ = !nextIdleBlinkIsDouble_;
-    }
+    const bool idle = targetExpression_ == ExpressionId::Idle;
+    secondBlinkPending_ = idle && random(100) < kDoubleBlinkPercent;
 
     uint32_t delayMs = blink.initialDelayMs;
-    if (!useInitialDelay) {
-        delayMs = blink.minIntervalMs;
-        if (blink.maxIntervalMs > blink.minIntervalMs) {
-            delayMs += random(0, blink.maxIntervalMs - blink.minIntervalMs + 1);
-        }
+    if (idle || !useInitialDelay) {
+        const uint16_t minimum = useInitialDelay ? blink.initialDelayMs
+                                                 : blink.minIntervalMs;
+        delayMs = random(minimum, blink.maxIntervalMs + 1);
     }
     nextBlinkAtMs_ = nowMs + delayMs;
 }
@@ -1192,7 +1186,7 @@ float MimoFace::blinkScale(uint32_t nowMs) {
             blinkStartedMs_ = 0;
             secondBlinkPending_ = false;
             secondBlinkInProgress_ = true;
-            nextBlinkAtMs_ = nowMs + kDoubleBlinkGapMs;
+            nextBlinkAtMs_ = nowMs + random(95, 166);
         } else {
             if (secondBlinkInProgress_ &&
                 targetExpression_ == ExpressionId::Idle) {
@@ -1235,40 +1229,25 @@ void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
         return;
     }
 
-    const uint8_t roll = static_cast<uint8_t>(random(100));
-    ExpressionId selectedExpression = ExpressionId::Idle;
-    uint8_t threshold = kAmbientObservingWeight;
-    if (roll < threshold) {
-        observingMirrored_ = !observingMirrored_;
+    if (random(100) < kStayIdlePercent)
+        return;
+
+    // Idle represents the observing glance. Exit is the first internal ID.
+    // Skip the last choice without rerolling or following a shuffled cycle.
+    const int count = static_cast<int>(ExpressionId::Exit);
+    const int previous = static_cast<int>(lastAmbientExpression_);
+    int choice = random(previous < count ? count - 1 : count);
+    if (choice >= previous)
+        ++choice;
+    lastAmbientExpression_ = static_cast<ExpressionId>(choice);
+    if (lastAmbientExpression_ == ExpressionId::Idle) {
+        observingMirrored_ = random(2) != 0;
         observingStartedMs_ = nowMs;
-        lastAmbientExpression_ = ExpressionId::Idle;
         return;
     }
-
-    threshold += kAmbientThinkingWeight;
-    if (roll < threshold) {
-        selectedExpression = ExpressionId::Thinking;
-    } else {
-        threshold += kAmbientHappyWeight;
-        selectedExpression = roll < threshold ? ExpressionId::Happy
-                                              : ExpressionId::Sleepy;
-    }
-
-    // Replace an immediate repeat with the neutral Observing action. This
-    // preserves variation without rerolling until a preferred result appears.
-    if (selectedExpression == lastAmbientExpression_) {
-        observingMirrored_ = !observingMirrored_;
-        observingStartedMs_ = nowMs;
-        lastAmbientExpression_ = ExpressionId::Idle;
-        return;
-    }
-
-    play(selectedExpression, nowMs, PlaybackMode::Once, true);
-    // The double blink already scheduled the following single blink before
-    // this borrowed expression began. Restore that sequence on return to Idle.
-    nextIdleBlinkIsDouble_ = false;
+    play(lastAmbientExpression_, nowMs, PlaybackMode::Once, true,
+         kAmbientEntryMs);
     ambientPlaybackActive_ = true;
-    lastAmbientExpression_ = selectedExpression;
 }
 
 // Drawing helpers rasterize eyes and status without owning the expression
@@ -1316,10 +1295,11 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
 }
 
 void MimoFace::drawDizzyEyePattern(const EyePose &eye, float centerX,
-                                   float centerY, int8_t side, uint32_t nowMs) {
+                                   float centerY, int8_t side, uint32_t nowMs,
+                                   float strength) {
     const float eyeX = centerX + eye.x;
     const float eyeY = centerY + eye.y;
-    const float radius = std::min(eye.width, eye.height) * 0.5f;
+    const float radius = std::min(eye.width, eye.height) * 0.5f * strength;
     if (radius < 8.0f)
         return;
 
@@ -1547,11 +1527,26 @@ void MimoFace::render(uint32_t nowMs) {
                 swipeOffsetY_ + shakeOffsetY_ * designScale * 0.30f);
 
     const float blink = chargingAnimationActive_ ? 1.0f : blinkScale(nowMs);
-    DirtyRect leftBounds =
-        eyeBounds(renderedPose.leftEye, centerX, centerY, blink);
-    DirtyRect rightBounds =
-        eyeBounds(renderedPose.rightEye, centerX, centerY, blink);
-    if (targetExpression_ == ExpressionId::Dizzy) {
+    displayed_ = {renderedPose.leftEye, renderedPose.rightEye,
+                  static_cast<float>(centerX), static_cast<float>(centerY),
+                  blink, !chargingAnimationActive_ &&
+                         targetExpression_ == ExpressionId::Dizzy ? 1.0f : 0.0f};
+    const uint32_t entryElapsed = nowMs - expressionStartedMs_;
+    if (entryElapsed < handoffMs_) {
+        const float amount = smootherStep(entryElapsed / static_cast<float>(handoffMs_));
+        displayed_.left = interpolateEye(outgoing_.left, displayed_.left, amount);
+        displayed_.right = interpolateEye(outgoing_.right, displayed_.right, amount);
+        displayed_.centerX = mixFloat(outgoing_.centerX, displayed_.centerX, amount);
+        displayed_.centerY = mixFloat(outgoing_.centerY, displayed_.centerY, amount);
+        displayed_.blink = mixFloat(outgoing_.blink, displayed_.blink, amount);
+        displayed_.dizzy = mixFloat(outgoing_.dizzy, displayed_.dizzy, amount);
+    } else {
+        handoffMs_ = 0;
+    }
+    const DisplayedFace &face = displayed_;
+    DirtyRect leftBounds = eyeBounds(face.left, face.centerX, face.centerY, face.blink);
+    DirtyRect rightBounds = eyeBounds(face.right, face.centerX, face.centerY, face.blink);
+    if (face.dizzy > 0) {
         const auto expandForLightning = [width, height](DirtyRect &bounds) {
             constexpr int kEffectPadding = 28;
             const int left = std::max(0, bounds.x - kEffectPadding);
@@ -1579,14 +1574,18 @@ void MimoFace::render(uint32_t nowMs) {
     const bool faceHasDismissed =
         targetExpression_ == ExpressionId::Exit && playbackComplete_;
     if (!faceHasDismissed) {
-        drawEye(renderedPose.leftEye, centerX, centerY, blink);
-        drawEye(renderedPose.rightEye, centerX, centerY, blink);
-    }
-    if (!chargingAnimationActive_ && targetExpression_ == ExpressionId::Dizzy) {
-        drawDizzyEyePattern(renderedPose.leftEye, centerX, centerY, -1, nowMs);
-        drawDizzyEyePattern(renderedPose.rightEye, centerX, centerY, 1, nowMs);
-        drawDizzyLightning(renderedPose.leftEye, centerX, centerY, -1, nowMs);
-        drawDizzyLightning(renderedPose.rightEye, centerX, centerY, 1, nowMs);
+        drawEye(face.left, face.centerX, face.centerY, face.blink);
+        drawEye(face.right, face.centerX, face.centerY, face.blink);
+        if (face.dizzy > 0) {
+            drawDizzyEyePattern(face.left, face.centerX, face.centerY, -1,
+                                nowMs, face.dizzy);
+            drawDizzyEyePattern(face.right, face.centerX, face.centerY, 1,
+                                nowMs, face.dizzy);
+            if (face.dizzy >= 1.0f) {
+                drawDizzyLightning(face.left, face.centerX, face.centerY, -1, nowMs);
+                drawDizzyLightning(face.right, face.centerX, face.centerY, 1, nowMs);
+            }
+        }
     }
     M5.Display.endWrite();
 
@@ -1602,8 +1601,7 @@ void MimoFace::update(uint32_t nowMs) {
     const bool ambientInteraction = hasActiveAmbientInteraction();
     if (ambientInteraction) {
         ambientActionPending_ = false;
-        observingStartedMs_ = 0;
-        if (ambientPlaybackActive_) {
+        if (ambientPlaybackActive_ || observingStartedMs_ != 0) {
             play(baseExpression_, nowMs,
                  spec(baseExpression_).defaultPlaybackMode, false, 180);
         }
