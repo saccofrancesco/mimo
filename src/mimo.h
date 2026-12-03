@@ -120,10 +120,7 @@ class MimoFace {
                        float motionLeadX = 0.0f, float motionLeadY = 0.0f);
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
 
-    // Battery status is drawn with the face only on the home screen.
-    void showBattery(int32_t percentage, uint32_t nowMs,
-                     uint16_t durationMs = 3200);
-    void setCharging(bool charging, int32_t percentage, uint32_t nowMs);
+    void reactToPowerConnection(uint32_t nowMs);
     void invalidate();
 
     // The app waits for the final exit frame before animating Mimo back in.
@@ -169,16 +166,15 @@ class MimoFace {
     bool hasActiveAmbientInteraction() const;
     void startPendingAmbientAction(uint32_t nowMs);
     void updateInteraction(uint32_t nowMs);
+    Pose chargingPose(const Pose &underlying, uint32_t nowMs);
     void render(uint32_t nowMs);
     void drawEye(const EyePose &eye, float centerX, float centerY, float blink);
     void drawDizzyEyePattern(const EyePose &eye, float centerX, float centerY,
                              int8_t side, uint32_t nowMs);
     void drawDizzyLightning(const EyePose &eye, float centerX, float centerY,
                             int8_t side, uint32_t nowMs);
-    void drawBatteryStatus(const DirtyRect &bounds, uint32_t nowMs) const;
     DirtyRect eyeBounds(const EyePose &eye, float centerX, float centerY,
                         float blink) const;
-    DirtyRect batteryBounds(float reveal) const;
     void clearDirtyRect(const DirtyRect &rect);
     float blinkScale(uint32_t nowMs);
 
@@ -215,11 +211,6 @@ class MimoFace {
     bool observingMirrored_ = false;
     uint32_t observingStartedMs_ = 0;
 
-    // Battery status is overlaid on the same display as the face.
-    int16_t batteryLevel_ = -1;
-    uint32_t batteryVisibleUntilMs_ = 0;
-    float batteryRevealWeight_ = 0.0f;
-    bool batteryCharging_ = false;
     uint32_t chargingAnimationStartedMs_ = 0;
     bool chargingAnimationActive_ = false;
 
@@ -264,5 +255,4 @@ class MimoFace {
     uint32_t nextFrameUs_ = 0;
     DirtyRect previousLeftBounds_{};
     DirtyRect previousRightBounds_{};
-    DirtyRect previousBatteryBounds_{};
 };
