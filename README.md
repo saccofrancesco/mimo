@@ -46,7 +46,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 ## 🔑 Key Features
 
 - **Animated expressions** – Idle, listening, thinking, happy, excited, curious, confused, angry, surprised, sad, sleepy, and dizzy.
-- **Idle personality** – Mimo glances around and blinks at irregular intervals. After a double blink it may stay idle, look around, or play Listening, Thinking, Excited, Curious, Confused, or Sad. Random choices skip the last animation played, including one you selected yourself.
+- **Idle personality** – After each automatic action, Mimo rests for a random 2.5–5.5 seconds, then looks around or plays Listening, Thinking, Excited, Curious, Confused, or Sad. A shuffled set gives every action a turn and prevents consecutive repeats. Blinking has its own rhythm; held tilt does not pause automatic playback.
 - **Touch reactions** – Tap, hold, and swipe to change expressions or move Mimo's gaze.
 - **Motion reactions** – Tilt the StopWatch to guide Mimo's gaze or shake it to trigger a dizzy reaction.
 - **Charging reaction** – When USB power connects, Mimo glances up toward the port, squeezes its eyes shut, and springs awake.
@@ -63,7 +63,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 | Single tap | Shows Happy. |
 | Double tap | Shows Surprised. |
 | Hold | Shows Angry. |
-| Swipe left or right | Browses neighboring expressions. |
+| Swipe left or right | Plays a neighboring expression, then returns to the base face. |
 | Swipe up | Shows Surprised. |
 | Swipe down | Shows Sleepy. |
 | Tilt the device | Moves Mimo's gaze with the StopWatch. |
