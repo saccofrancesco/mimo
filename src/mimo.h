@@ -4,6 +4,8 @@
 
 #include <M5Unified.h>
 
+#include "ambientSelection.h"
+
 enum class ExpressionId : uint8_t {
     Idle = 0,
     Listening,
@@ -157,7 +159,7 @@ class MimoFace {
     void completePlayback(uint32_t nowMs);
     void scheduleNextBlink(uint32_t nowMs, bool useInitialDelay);
     bool hasActiveAmbientInteraction() const;
-    void startPendingAmbientAction(uint32_t nowMs);
+    void startAmbientAction(uint32_t nowMs);
     void updateInteraction(uint32_t nowMs);
     Pose chargingPose(const Pose &underlying, uint32_t nowMs);
     void render(uint32_t nowMs);
@@ -208,7 +210,8 @@ class MimoFace {
     uint32_t blinkStartedMs_ = 0;
     bool secondBlinkPending_ = false;
     bool secondBlinkInProgress_ = false;
-    bool ambientActionPending_ = false;
+    uint32_t nextAmbientAtMs_ = 0;
+    AmbientSelection<7> ambientSelection_;
     bool ambientPlaybackActive_ = false;
     ExpressionId lastPlayedExpression_ = ExpressionId::Count;
 
