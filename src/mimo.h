@@ -217,7 +217,7 @@ class MimoFace {
     bool secondBlinkInProgress_ = false;
     bool ambientActionPending_ = false;
     bool ambientPlaybackActive_ = false;
-    ExpressionId lastAmbientExpression_ = ExpressionId::Count;
+    ExpressionId lastPlayedExpression_ = ExpressionId::Count;
 
     // Ambient observing temporarily directs the gaze while Idle is playing.
     bool observingMirrored_ = false;
