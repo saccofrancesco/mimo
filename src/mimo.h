@@ -26,7 +26,7 @@ enum class ExpressionId : uint8_t {
 // Home-screen input interpretation lives in MimoInteractions.
 class MimoFace {
   public:
-    enum class Easing : uint8_t { Smooth, Snappy, Spring };
+    enum class Easing : uint8_t { Smooth, Snappy, Spring, Fall };
     enum class PlaybackMode : uint8_t { Once, Loop, PingPong };
 
     // Expression data uses a 1000 x 1000 design space, scaled while drawing.
@@ -61,14 +61,11 @@ class MimoFace {
         float y;
         float width;
         float height;
-        float roundness;
-        float upperLid;
-        float upperLidTilt;
-        float lowerLid;
-        float browY;
-        float browTilt;
-        float browOpacity;
+        float bend;
         float angle;
+        float lid;
+        float pupilX;
+        float pupilY;
     };
 
     struct Pose {
