@@ -157,8 +157,8 @@ If you enjoy this project:
 
 Mimo is built with C++ and [PlatformIO](https://platformio.org/) and uses these M5Stack libraries:
 
-* [M5Unified 0.3.1](https://github.com/m5stack/M5Unified)
-* [M5GFX 0.3.1](https://github.com/m5stack/M5GFX)
+* [M5Unified 0.2.20](https://github.com/m5stack/M5Unified/tree/0.2.20)
+* [M5GFX 0.2.27](https://github.com/m5stack/M5GFX/tree/0.2.27)
 * [M5PM1 1.0.7](https://github.com/m5stack/M5PM1)
 * [M5IOE1 1.0.9](https://github.com/m5stack/M5IOE1)
 
