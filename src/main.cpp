@@ -20,7 +20,9 @@ void setup() {
     M5.begin(config);
     Serial.begin(115200);
 
-    M5.Display.setRotation(0);
+    // Mimo hangs with the USB connector and lanyard hole at the top.
+    // M5GFX applies this rotation to touch coordinates as well as drawing.
+    M5.Display.setRotation(2);
     M5.Touch.setHoldThresh(650);
     M5.Touch.setFlickThresh(10);
     device.begin();
