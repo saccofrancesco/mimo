@@ -168,14 +168,14 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
         return;
 
     const auto imu = M5.Imu.getImuData();
-    // The official StopWatch demo swaps the BMI270 sensor's raw X/Y values to
-    // obtain screen coordinates. Keep all avatar interaction in that same
-    // coordinate system: X is screen-left/right and Y is screen-up/down.
-    const float screenAccelX = imu.accel.y;
-    const float screenAccelY = imu.accel.x;
+    // The StopWatch demo swaps the BMI270 sensor's raw X/Y values for the
+    // display. Negate both axes for the fixed 180-degree port-up rotation so
+    // tilts and shakes still follow the direction seen on screen.
+    const float screenAccelX = -imu.accel.y;
+    const float screenAccelY = -imu.accel.x;
     const float screenAccelZ = imu.accel.z;
-    const float screenGyroX = imu.gyro.y;
-    const float screenGyroY = imu.gyro.x;
+    const float screenGyroX = -imu.gyro.y;
+    const float screenGyroY = -imu.gyro.x;
     constexpr float kFilterAmount = 0.32f;
     if (imuCalibrationCount_ == 0) {
         filteredAccelX_ = screenAccelX;
