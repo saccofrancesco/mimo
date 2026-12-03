@@ -18,6 +18,13 @@ constexpr uint16_t kExpressionEntryMs = 220;
 constexpr uint16_t kAmbientEntryMs = 380;
 constexpr uint8_t kDoubleBlinkPercent = 40;
 constexpr uint8_t kStayIdlePercent = 20;
+// Idle stands for the observing glance. Gesture reactions have their own
+// triggers and are deliberately absent from the spontaneous repertoire.
+constexpr ExpressionId kIdleChoices[] = {
+    ExpressionId::Idle,     ExpressionId::Listening, ExpressionId::Thinking,
+    ExpressionId::Excited,  ExpressionId::Curious,   ExpressionId::Confused,
+    ExpressionId::Sad,
+};
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // Gray outlines separate the moving rings and sparks in the dizzy effect.
@@ -757,6 +764,9 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     ambientActionPending_ = false;
     ambientPlaybackActive_ = false;
     observingStartedMs_ = 0;
+    // Returning to the resting face is part of the preceding performance.
+    if (expression != ExpressionId::Idle)
+        lastPlayedExpression_ = expression;
     targetExpression_ = expression;
     // show() keeps persistent expressions active, while direct play() callers
     // may deliberately request one cycle followed by the base expression.
@@ -1232,21 +1242,20 @@ void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
     if (random(100) < kStayIdlePercent)
         return;
 
-    // Idle represents the observing glance. Exit is the first internal ID.
-    // Skip the last choice without rerolling or following a shuffled cycle.
-    const int count = static_cast<int>(ExpressionId::Exit);
-    const int previous = static_cast<int>(lastAmbientExpression_);
-    int choice = random(previous < count ? count - 1 : count);
-    if (choice >= previous)
-        ++choice;
-    lastAmbientExpression_ = static_cast<ExpressionId>(choice);
-    if (lastAmbientExpression_ == ExpressionId::Idle) {
+    ExpressionId choices[sizeof(kIdleChoices) / sizeof(kIdleChoices[0])];
+    size_t count = 0;
+    for (ExpressionId expression : kIdleChoices) {
+        if (expression != lastPlayedExpression_)
+            choices[count++] = expression;
+    }
+    const ExpressionId choice = choices[random(count)];
+    if (choice == ExpressionId::Idle) {
+        lastPlayedExpression_ = choice;
         observingMirrored_ = random(2) != 0;
         observingStartedMs_ = nowMs;
         return;
     }
-    play(lastAmbientExpression_, nowMs, PlaybackMode::Once, true,
-         kAmbientEntryMs);
+    play(choice, nowMs, PlaybackMode::Once, true, kAmbientEntryMs);
     ambientPlaybackActive_ = true;
 }
 
