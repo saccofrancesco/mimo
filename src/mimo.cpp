@@ -146,220 +146,340 @@ constexpr MimoFace::BlinkSettings kNoBlink = {false, 0, 0, 0, 0, 0};
 
 // A breath opens the eyes, then their weight settles back down.
 const MimoFace::Keyframe kIdleFrames[] = {
-    {makePose(eye(-190, 0, 202, 275, 2),
-              eye(190, 2, 197, 269, 2)),
-     460, 1050, MimoFace::Easing::Smooth},
-    {makePose(eye(-191, -4, 197, 290, 2),
-              eye(191, -3, 193, 282, 2), 1, 0, -13),
-     860, 100, MimoFace::Easing::Smooth},
-    {makePose(eye(-190, 3, 206, 263, 4),
-              eye(189, 5, 201, 257, 4), 1, 0, -4),
-     1050, 750, MimoFace::Easing::Smooth},
+    // Keep watch; one eye carries slightly more weight.
+    {makePose(eye(-190, 0, 202, 280, 2, 0, 0, 0, 0),
+              eye(190, 8, 197, 255, 2, 0, 0, 0, 0),
+              1, 0, -8, 0, 0, 0),
+     600, 1250, MimoFace::Easing::Smooth},
+    // A small inhale opens the taller eye first.
+    {makePose(eye(-191, -7, 197, 305, 2, 0, 0, 0, 0),
+              eye(191, -3, 193, 280, 2, 0, 0, 0, 0),
+              1, 0, -17, 0, 0, 0),
+     920, 120, MimoFace::Easing::Smooth},
+    // Weight settles into the lower lids.
+    {makePose(eye(-190, 3, 215, 255, 4, 0, 0, 0, 0),
+              eye(189, 5, 208, 246, 4, 0, 0, 0, 0),
+              1, 0, 3, 0, 0, 0),
+     1150, 900, MimoFace::Easing::Smooth},
 };
 
 // Catch a sound on the right, turn after it, then wait for the echo.
 const MimoFace::Keyframe kListeningFrames[] = {
-    {makePose(eye(-188, 0, 197, 219, 0, 0, 0.12f, 0.48f),
-              eye(190, -9, 195, 302, 0, 0, 0, 0.55f)),
-     125, 110, MimoFace::Easing::Snappy},
-    {makePose(eye(-183, 4, 162, 210, 0, 0, 0.12f, 0.2f),
-              eye(187, -9, 213, 323, 0, 0, 0, 0.22f), 1, 4, -7, 14, -3, -5),
-     350, 1100, MimoFace::Easing::Smooth},
-    {makePose(eye(-189, 0, 192, 258, 0, 0, 0, -0.12f),
-              eye(188, -5, 201, 284, 0, 0, 0, -0.1f), 1, 0, -8, 3, 0, -2),
-     510, 560, MimoFace::Easing::Smooth},
+    // Catch something off to the right.
+    {makePose(eye(-188, 0, 197, 165, 0, 0, 0.28f, 0.8f, 0),
+              eye(190, -9, 195, 300, 0, 0, 0, 0.85f, 0),
+              1, 0, -8, 0, 0, 0),
+     150, 150, MimoFace::Easing::Snappy},
+    // Lean toward it; the small eye tries harder.
+    {makePose(eye(-183, 4, 145, 145, 0, 0, 0.25f, 0.2f, 0),
+              eye(187, -9, 220, 340, 0, 0, 0, 0.22f, 0),
+              1, 13, -7, 20, -3, -10),
+     360, 800, MimoFace::Easing::Brake},
+    // Lean a little too far, then listen in place.
+    {makePose(eye(-183, 4, 162, 155, 0, 0, 0.12f, 0.2f, 0),
+              eye(187, -9, 213, 320, 0, 0, 0, 0.22f, 0),
+              1, 20, -7, 24, -3, -14),
+     250, 700, MimoFace::Easing::Smooth},
+    // Check back without losing the sound.
+    {makePose(eye(-189, 0, 192, 258, 0, 0, 0, -0.35f, 0),
+              eye(188, -5, 201, 284, 0, 0, 0, 0.1f, 0),
+              1, 0, -8, 3, 0, -2),
+     640, 500, MimoFace::Easing::Smooth},
 };
 
 // Look up to count, lose the count, then find the spot again.
 const MimoFace::Keyframe kThinkingFrames[] = {
-    {makePose(eye(-181, 1, 205, 232, 0, -6, 0.24f, -0.36f, -0.57f),
-              eye(181, -9, 188, 292, 0, 4, 0.08f, -0.42f, -0.57f),
-              1, -6, -6, -5, -3, -3),
-     180, 580, MimoFace::Easing::Snappy},
-    {makePose(eye(-172, 6, 221, 163, 3, -7, 0.42f, 0.12f, -0.2f),
-              eye(179, -5, 183, 247, 0, 1, 0.14f, 0.08f, -0.28f)),
-     260, 240, MimoFace::Easing::Smooth},
-    {makePose(eye(-179, 2, 207, 215, 0, -4, 0.32f, 0.52f, -0.65f),
-              eye(177, -10, 198, 293, 0, 2, 0.07f, 0.55f, -0.63f)),
-     95, 320, MimoFace::Easing::Snappy},
+    // Pin the thought above the left eye.
+    {makePose(eye(-181, 1, 205, 170, 0, -6, 0.42f, -0.36f, -0.57f),
+              eye(181, -9, 188, 310, 0, 4, 0.08f, -0.42f, -0.8f),
+              1, -6, -6, -5, -3, -7),
+     180, 650, MimoFace::Easing::Snappy},
+    // Squeeze the idea until it nearly disappears.
+    {makePose(eye(-172, 6, 221, 75, -12, -7, 0.25f, 0.12f, -0.2f),
+              eye(179, -5, 183, 160, 0, 1, 0.4f, 0.08f, -0.28f),
+              1, 0, -8, 0, 0, 0),
+     420, 270, MimoFace::Easing::Gather},
+    // An idea darts to the other side.
+    {makePose(eye(-179, 2, 207, 270, 0, -4, 0.05f, 0.7f, -0.65f),
+              eye(177, -10, 198, 320, 0, 2, 0.07f, 0.75f, -0.63f),
+              1, 0, -20, 0, 0, 0),
+     110, 160, MimoFace::Easing::Snappy},
+    // No, that was not it; one lid drops.
+    {makePose(eye(-172, 6, 221, 240, 3, -7, 0.15f, 0.12f, -0.2f),
+              eye(179, -5, 183, 115, 0, 1, 0.5f, 0.08f, -0.28f),
+              1, 0, -8, 0, 0, 8),
+     260, 400, MimoFace::Easing::Brake},
+    // Keep the thought just out of reach.
     {makePose(eye(-181, -1, 203, 233, 0, 0, 0.25f, 0.19f, -0.48f),
               eye(180, -6, 190, 268, 0, 1, 0.12f, 0.23f, -0.52f),
               1, 2, -9, 5, -4, 2),
-     480, 760, MimoFace::Easing::Smooth},
+     620, 850, MimoFace::Easing::Smooth},
 };
 
 // One eye starts smiling before the other catches up.
 const MimoFace::Keyframe kHappyFrames[] = {
-    {makePose(eye(-185, 8, 218, 156, 18, -5),
-              eye(188, 4, 207, 204, 8, 3), 0.99f, 0, 6),
-     140, 35, MimoFace::Easing::Smooth},
-    {makePose(eye(-184, -8, 246, 52, 58, -6),
-              eye(188, -2, 217, 126, 37, 5), 1, 0, -9, 0, 0, -2),
-     155, 30, MimoFace::Easing::Snappy},
-    {makePose(eye(-184, -6, 241, 47, 54, -3),
-              eye(184, -7, 242, 51, 59, 3), 1.02f, 0, -20),
-     205, 620, MimoFace::Easing::Smooth},
-    {makePose(eye(-183, -3, 226, 62, 47, -2),
-              eye(186, -1, 232, 57, 51, 4), 1, 0, -8),
-     340, 350, MimoFace::Easing::Smooth},
+    // Try to contain the smile.
+    {makePose(eye(-185, 8, 218, 105, 30, -5, 0, 0, 0),
+              eye(188, 4, 207, 200, 8, 3, 0, 0, 0),
+              0.99f, 0, 15, 0, 0, 0),
+     240, 90, MimoFace::Easing::Gather},
+    // The first eye breaks into a grin.
+    {makePose(eye(-184, -8, 250, 38, 76, -6, 0, 0, 0),
+              eye(188, -2, 217, 160, 24, 5, 0, 0, 0),
+              1, 0, -9, 0, 0, -6),
+     120, 70, MimoFace::Easing::Brake},
+    // Both eyes grin; lift the whole face.
+    {makePose(eye(-184, -6, 241, 38, 72, -3, 0, 0, 0),
+              eye(184, -7, 242, 44, 78, 3, 0, 0, 0),
+              1.02f, 0, -35, 0, 0, 0),
+     210, 550, MimoFace::Easing::Brake},
+    // A little laugh drops the weight.
+    {makePose(eye(-185, 8, 218, 85, 47, -5, 0, 0, 0),
+              eye(188, 4, 207, 95, 50, 3, 0, 0, 0),
+              0.99f, 0, 19, 0, 0, 0),
+     150, 50, MimoFace::Easing::Fall},
+    // The grin lingers after the laugh.
+    {makePose(eye(-183, -3, 226, 45, 63, -2, 0, 0, 0),
+              eye(186, -1, 232, 50, 58, 4, 0, 0, 0),
+              1, 0, -8, 0, 0, 0),
+     430, 700, MimoFace::Easing::Smooth},
 };
 
 // Crouch, hop left, land wide, then make a smaller hop to the right.
 const MimoFace::Keyframe kExcitedFrames[] = {
-    {makePose(eye(-176, 12, 230, 124, 15, -9),
-              eye(176, 12, 230, 133, 15, 7), 0.98f, 0, 27),
-     150, 40, MimoFace::Easing::Smooth},
-    {makePose(eye(-170, -10, 157, 351, 3, -7),
-              eye(179, -4, 170, 331, 3, 5), 1, -24, -84, 0, 0, -5),
-     205, 20, MimoFace::Easing::Snappy},
-    {makePose(eye(-178, 14, 252, 116, 29, -4),
-              eye(180, 10, 244, 125, 22, 6), 1, -18, 35),
-     175, 45, MimoFace::Easing::Fall},
-    {makePose(eye(-180, -4, 184, 307, 4, -4),
-              eye(178, -8, 168, 325, 6, 4), 1, 27, -52, 0, 0, 5),
-     225, 35, MimoFace::Easing::Snappy},
-    {makePose(eye(-182, 4, 230, 145, 26),
-              eye(181, 7, 238, 133, 32), 1, 15, 19),
-     175, 0, MimoFace::Easing::Fall},
-    {makePose(eye(-185, 0, 219, 101, 44, -4),
-              eye(184, -3, 220, 103, 48, 3), 1, 7, -8),
-     240, 420, MimoFace::Easing::Smooth},
+    // Store the jump in a deep crouch.
+    {makePose(eye(-176, 12, 250, 75, 15, -9, 0, 0, 0),
+              eye(176, 12, 240, 90, 15, 7, 0, 0, 0),
+              0.98f, 0, 42, 0, 0, 0),
+     270, 100, MimoFace::Easing::Gather},
+    // Stretch on takeoff and hang at the top.
+    {makePose(eye(-170, -10, 145, 370, 3, -7, 0, 0, 0),
+              eye(179, -4, 155, 345, 3, 5, 0, 0, 0),
+              1, -24, -82, 0, 0, -5),
+     170, 130, MimoFace::Easing::Brake},
+    // Hit the landing wide and flat.
+    {makePose(eye(-178, 14, 252, 65, 38, -4, 0, 0, 0),
+              eye(180, 10, 244, 80, 32, 6, 0, 0, 0),
+              1, -18, 42, 0, 0, 0),
+     165, 65, MimoFace::Easing::Fall},
+    // A second hop escapes before settling.
+    {makePose(eye(-180, -4, 184, 340, 4, -4, 0, 0, 0),
+              eye(178, -8, 168, 315, 6, 4, 0, 0, 0),
+              1, 27, -58, 0, 0, 5),
+     190, 100, MimoFace::Easing::Brake},
+    // The smaller landing ripples through the eyes.
+    {makePose(eye(-182, 4, 230, 95, 26, 0, 0, 0, 0),
+              eye(181, 7, 238, 75, 32, 0, 0, 0, 0),
+              1, 15, 25, 0, 0, 0),
+     170, 60, MimoFace::Easing::Fall},
+    // Stay pleased with the performance.
+    {makePose(eye(-185, 0, 219, 55, 66, -4, 0, 0, 0),
+              eye(184, -3, 220, 65, 58, 3, 0, 0, 0),
+              1, 7, -8, 0, 0, 0),
+     400, 650, MimoFace::Easing::Smooth},
 };
 
 // Peer around the rim, bringing the near eye closer after the glance.
 const MimoFace::Keyframe kCuriousFrames[] = {
-    {makePose(eye(-185, 4, 200, 234, 0, 0, 0.1f, 0.56f),
-              eye(182, -3, 198, 276, 0, 0, 0, 0.57f)),
-     125, 130, MimoFace::Easing::Snappy},
-    {makePose(eye(-171, 8, 153, 190, 0, -9, 0.14f, 0.4f),
-              eye(180, -7, 232, 309, 0, 8, 0, 0.36f),
-              1.02f, 19, -9, 14, -4, -7),
-     430, 80, MimoFace::Easing::Smooth},
-    {makePose(eye(-172, 10, 164, 203, 0, -7, 0.13f, 0.28f),
-              eye(177, -11, 247, 326, 0, 7, 0, 0.21f),
-              1.03f, 20, -7, 13, -4, -8),
-     220, 780, MimoFace::Easing::Spring},
-    {makePose(eye(-177, 4, 180, 224, 0, -3, 0.1f, 0.1f),
-              eye(181, -5, 216, 279, 0, 4, 0, 0.15f), 1, 7, -7, 5, 0, -4),
-     290, 270, MimoFace::Easing::Smooth},
+    // Find something at the rim.
+    {makePose(eye(-185, 4, 200, 234, 0, 0, 0.1f, 0.75f, 0),
+              eye(182, -3, 198, 276, 0, 0, 0, 0.85f, 0),
+              1, 0, -8, 0, 0, 0),
+     150, 180, MimoFace::Easing::Snappy},
+    // Pull back to get a better look.
+    {makePose(eye(-171, 8, 153, 190, 0, -9, 0.14f, 0.4f, 0),
+              eye(180, -7, 232, 309, 0, 8, 0, 0.36f, 0),
+              0.94f, -10, -9, 5, -4, 7),
+     260, 130, MimoFace::Easing::Gather},
+    // Push one eye forward like a magnifying glass.
+    {makePose(eye(-172, 10, 140, 145, 0, -7, 0.2f, 0.28f, 0),
+              eye(177, -11, 240, 345, 0, 7, 0, 0.21f, 0),
+              1.02f, 18, -7, 22, -4, -13),
+     390, 1000, MimoFace::Easing::Brake},
+    // Keep the tilt while slowly backing away.
+    {makePose(eye(-177, 4, 180, 224, 0, -3, 0.1f, 0.1f, 0),
+              eye(181, -5, 216, 279, 0, 4, 0, 0.15f, 0),
+              1, 7, -7, 5, 0, -9),
+     620, 400, MimoFace::Easing::Smooth},
 };
 
 // One eye challenges the other, then both look inward.
 const MimoFace::Keyframe kConfusedFrames[] = {
-    {makePose(eye(-185, -10, 196, 307, 0, -9, 0, 0.32f),
-              eye(181, 9, 225, 171, 2, 8, 0.35f, -0.3f), 1, 0, -5, 0, 0, -7),
-     210, 280, MimoFace::Easing::Smooth},
-    {makePose(eye(-181, 0, 207, 182, 2, 4, 0.22f, 0.48f),
-              eye(181, 0, 211, 196, 2, -4, 0.24f, -0.5f)),
-     90, 80, MimoFace::Easing::Snappy},
-    {makePose(eye(-182, 10, 222, 157, 2, -7, 0.33f, 0.2f),
-              eye(182, -11, 191, 303, 0, 8, 0, -0.2f), 1, 3, -3, 0, 0, 8),
-     240, 360, MimoFace::Easing::Spring},
-    {makePose(eye(-170, 1, 211, 225, 1, -7, 0.21f, 0.53f),
-              eye(170, 2, 202, 242, 1, 5, 0.16f, -0.51f), 1, 0, 1),
-     330, 580, MimoFace::Easing::Smooth},
+    // One eye asks; the other refuses.
+    {makePose(eye(-185, -10, 180, 340, 0, -9, 0, 0.32f, 0),
+              eye(181, 9, 225, 110, 2, 8, 0.4f, -0.3f, 0),
+              1, 0, -5, 0, 0, -11),
+     260, 430, MimoFace::Easing::Brake},
+    // Both focus on the impossible middle.
+    {makePose(eye(-181, 0, 207, 145, 2, 4, 0.22f, 0.8f, 0),
+              eye(181, 0, 211, 145, 2, -4, 0.24f, -0.8f, 0),
+              1, 0, -8, 0, 0, 0),
+     130, 180, MimoFace::Easing::Snappy},
+    // Swap the question to the other eye.
+    {makePose(eye(-182, 10, 222, 105, 2, -7, 0.4f, 0.2f, 0),
+              eye(182, -11, 180, 340, 0, 8, 0, -0.2f, 0),
+              1, 3, -3, 0, 0, 12),
+     320, 500, MimoFace::Easing::Brake},
+    // Try to agree, but keep a crooked stare.
+    {makePose(eye(-170, 1, 211, 210, 1, -7, 0.28f, 0.53f, 0),
+              eye(170, 2, 202, 255, 1, 5, 0.1f, -0.51f, 0),
+              1, 0, 1, 0, 0, 4),
+     440, 600, MimoFace::Easing::Smooth},
 };
 
 // Draw back in disbelief, screw the lids down, then shove forward.
 const MimoFace::Keyframe kAngryFrames[] = {
-    {makePose(eye(-185, -4, 192, 275, 0, 8, 0.18f),
-              eye(185, -4, 192, 275, 0, -8, 0.18f), 0.92f, 0, -6),
-     180, 110, MimoFace::Easing::Smooth},
-    {makePose(eye(-161, 0, 226, 152, 0, 19, 0.49f),
-              eye(163, 0, 226, 153, 0, -19, 0.49f), 0.99f, 0, 10),
-     205, 95, MimoFace::Easing::Smooth},
-    {makePose(eye(-158, -3, 226, 247, 0, 23, 0.39f, 0, -0.22f),
-              eye(158, -3, 226, 247, 0, -23, 0.39f, 0, -0.22f), 1.12f, 0, 4),
-     170, 710, MimoFace::Easing::Snappy},
-    {makePose(eye(-167, 3, 217, 203, 0, 17, 0.36f),
-              eye(169, 2, 219, 211, 0, -16, 0.34f), 1.03f, 0, 8),
-     370, 320, MimoFace::Easing::Smooth},
+    // Recoil from the offending finger.
+    {makePose(eye(-185, -4, 192, 295, 0, 8, 0.18f, 0, 0),
+              eye(185, -4, 192, 280, 0, -8, 0.18f, 0, 0),
+              0.88f, 0, -14, 0, 0, 0),
+     250, 200, MimoFace::Easing::Gather},
+    // Wind up behind nearly closed lids.
+    {makePose(eye(-161, 0, 226, 100, 0, 26, 0.49f, 0, 0),
+              eye(163, 0, 226, 110, 0, -25, 0.49f, 0, 0),
+              0.99f, 0, 19, 0, 0, 0),
+     290, 180, MimoFace::Easing::Gather},
+    // Lunge and plant the glare.
+    {makePose(eye(-158, -3, 226, 270, 0, 29, 0.43f, 0, -0.22f),
+              eye(158, -3, 226, 260, 0, -28, 0.42f, 0, -0.22f),
+              1.1f, 0, 4, 0, 0, 0),
+     130, 800, MimoFace::Easing::Brake},
+    // Keep the grudge while easing back.
+    {makePose(eye(-167, 3, 217, 203, 0, 24, 0.4f, 0, 0),
+              eye(169, 2, 219, 211, 0, -23, 0.38f, 0, 0),
+              1.03f, 0, 8, 0, 0, 0),
+     550, 550, MimoFace::Easing::Smooth},
 };
 
 // Flinch shut, shoot upward, then freeze with round eyes.
 const MimoFace::Keyframe kSurprisedFrames[] = {
-    {makePose(eye(-183, 0, 227, 39, -17),
-              eye(183, 1, 225, 44, -16), 0.98f, 0, 9),
-     85, 30, MimoFace::Easing::Snappy},
-    {makePose(eye(-182, -8, 180, 355),
-              eye(182, -12, 187, 372), 1, 0, -47),
-     115, 45, MimoFace::Easing::Snappy},
-    {makePose(eye(-186, -4, 251, 264),
-              eye(186, -4, 250, 265), 1.04f, 0, -19),
-     190, 880, MimoFace::Easing::Smooth},
-    {makePose(eye(-184, 0, 224, 250, 0, 0, 0, -0.25f),
-              eye(184, 1, 225, 249, 0, 0, 0, -0.25f), 1, 0, -9),
-     350, 280, MimoFace::Easing::Smooth},
+    // Flinch into a tight crease.
+    {makePose(eye(-183, 0, 227, 25, -17, 0, 0, 0, 0),
+              eye(183, 1, 225, 30, -16, 0, 0, 0, 0),
+              0.98f, 0, 18, 0, 0, 0),
+     100, 70, MimoFace::Easing::Snappy},
+    // Pop tall before the brain catches up.
+    {makePose(eye(-182, -8, 158, 375, 0, 0, 0, 0, 0),
+              eye(182, -12, 170, 390, 0, 0, 0, 0, 0),
+              1, 0, -48, 0, 0, 0),
+     100, 110, MimoFace::Easing::Brake},
+    // Freeze round; let the silence carry it.
+    {makePose(eye(-186, -4, 265, 285, 0, 0, 0, 0, 0),
+              eye(186, -4, 258, 280, 0, 0, 0, 0, 0),
+              1.02f, 0, -19, 0, 0, 0),
+     220, 1050, MimoFace::Easing::Brake},
+    // Check sideways while still wide awake.
+    {makePose(eye(-184, 0, 224, 270, 0, 0, 0, -0.6f, 0),
+              eye(184, 1, 225, 260, 0, 0, 0, -0.6f, 0),
+              1, 0, -9, 0, 0, 0),
+     420, 440, MimoFace::Easing::Smooth},
 };
 
 // Try to look up, then let the gaze and the head fall separately.
 const MimoFace::Keyframe kSadFrames[] = {
-    {makePose(eye(-178, -2, 197, 246, 0, -15, 0.14f, 0, -0.42f),
-              eye(178, 0, 197, 250, 0, 15, 0.14f, 0, -0.4f), 1, 0, -7),
-     290, 200, MimoFace::Easing::Smooth},
-    {makePose(eye(-175, 5, 211, 222, 0, -17, 0.25f, 0, 0.65f),
-              eye(177, 7, 209, 211, 0, 16, 0.29f, 0, 0.65f), 1, 0, -5),
-     220, 150, MimoFace::Easing::Smooth},
-    {makePose(eye(-169, 7, 213, 191, -8, -18, 0.32f, 0, 0.5f),
-              eye(172, 10, 209, 184, -9, 16, 0.33f, 0, 0.52f),
-              0.96f, -8, 37, -3, 7, -3),
-     540, 480, MimoFace::Easing::Fall},
-    {makePose(eye(-171, 7, 210, 185, -7, -15, 0.32f, -0.1f, 0.42f),
-              eye(171, 9, 212, 182, -8, 14, 0.34f, -0.1f, 0.43f),
-              0.97f, -5, 30, -2, 5, -2),
-     530, 600, MimoFace::Easing::Smooth},
+    // Make a small attempt to look brave.
+    {makePose(eye(-178, -2, 197, 246, 0, -22, 0.14f, 0, -0.65f),
+              eye(178, 0, 197, 250, 0, 21, 0.14f, 0, -0.65f),
+              1, 0, -15, 0, 0, 0),
+     420, 500, MimoFace::Easing::Smooth},
+    // The pupils fall before the head does.
+    {makePose(eye(-175, 5, 211, 222, 0, -17, 0.3f, 0, 0.85f),
+              eye(177, 7, 209, 211, 0, 16, 0.35f, 0, 0.85f),
+              1, 0, -5, 0, 0, 0),
+     180, 260, MimoFace::Easing::Fall},
+    // Let the whole weight sag.
+    {makePose(eye(-169, 7, 213, 150, -8, -23, 0.32f, 0, 0.5f),
+              eye(172, 10, 209, 135, -9, 21, 0.33f, 0, 0.52f),
+              0.96f, -8, 52, -3, 10, -3),
+     760, 650, MimoFace::Easing::Gather},
+    // A tired exhale leaves the eyes uneven.
+    {makePose(eye(-171, 7, 210, 165, -7, -15, 0.36f, -0.1f, 0.42f),
+              eye(171, 9, 212, 140, -8, 14, 0.42f, -0.1f, 0.43f),
+              0.97f, -5, 42, -2, 5, -2),
+     850, 850, MimoFace::Easing::Smooth},
 };
 
 // Nod off, peek through one lid, then give in.
 const MimoFace::Keyframe kSleepyFrames[] = {
-    {makePose(eye(-184, 8, 209, 210, -6, 2, 0.49f, 0, 0.5f),
-              eye(185, 6, 205, 228, -5, -1, 0.44f, 0, 0.45f), 1, 0, 7),
-     470, 250, MimoFace::Easing::Smooth},
-    {makePose(eye(-182, 15, 227, 36, -26, 4),
-              eye(180, 14, 224, 39, -24, -4), 0.99f, 3, 30, 0, 5, 4),
-     420, 360, MimoFace::Easing::Fall},
-    {makePose(eye(-181, 13, 220, 44, -21, 3),
-              eye(183, -1, 191, 193, 0, -3, 0.31f, -0.3f), 1, 0, 8, 0, 0, 1),
-     135, 230, MimoFace::Easing::Snappy},
-    {makePose(eye(-181, 18, 226, 29, -22, 4),
-              eye(181, 16, 226, 31, -25, -2), 0.98f, 4, 34, 0, 6, 5),
-     680, 950, MimoFace::Easing::Smooth},
+    // Fight the lids as they grow heavy.
+    {makePose(eye(-184, 8, 209, 190, -6, 2, 0.62f, 0, 0.5f),
+              eye(185, 6, 205, 230, -5, -1, 0.5f, 0, 0.45f),
+              1, 0, 7, 0, 0, 0),
+     650, 280, MimoFace::Easing::Gather},
+    // Miss the moment and nod down.
+    {makePose(eye(-182, 15, 227, 25, -26, 4, 0, 0, 0),
+              eye(180, 14, 224, 30, -24, -4, 0, 0, 0),
+              0.99f, 3, 47, 0, 5, 9),
+     380, 420, MimoFace::Easing::Fall},
+    // One eye jolts awake to save appearances.
+    {makePose(eye(-181, 13, 220, 44, -21, 3, 0, 0, 0),
+              eye(183, -1, 191, 265, 0, -3, 0.12f, -0.3f, 0),
+              1, 0, -4, 0, 0, -4),
+     125, 350, MimoFace::Easing::Brake},
+    // Try to hold the head up once more.
+    {makePose(eye(-184, 8, 209, 90, -6, 2, 0.3f, 0, 0.5f),
+              eye(185, 6, 205, 130, -5, -1, 0.45f, 0, 0.45f),
+              1, 0, 12, 0, 0, 0),
+     400, 220, MimoFace::Easing::Gather},
+    // Give up; the lids settle at different heights.
+    {makePose(eye(-181, 22, 226, 22, -22, 4, 0, 0, 0),
+              eye(181, 10, 226, 30, -25, -2, 0, 0, 0),
+              0.98f, 4, 42, 0, 6, 8),
+     900, 1200, MimoFace::Easing::Smooth},
 };
 
 // The face lists past center and traces a lopsided loop back.
 const MimoFace::Keyframe kDizzyFrames[] = {
-    {makePose(eye(-175, 0, 219, 226),
-              eye(181, 0, 257, 258), 1, -29, -10, 0, 0, -13),
-     230, 60, MimoFace::Easing::Smooth},
-    {makePose(eye(-179, 0, 245, 248),
-              eye(176, 0, 218, 224), 1, -5, 29, 0, 0, -3),
-     240, 0, MimoFace::Easing::Smooth},
-    {makePose(eye(-180, 0, 260, 261),
-              eye(176, 0, 220, 225), 1, 30, 2, 0, 0, 12),
-     210, 70, MimoFace::Easing::Smooth},
-    {makePose(eye(-177, 0, 230, 239),
-              eye(179, 0, 249, 252), 1, 4, -25, 0, 0, 2),
-     280, 160, MimoFace::Easing::Smooth},
+    // Tip past balance to the left.
+    {makePose(eye(-175, 0, 219, 226, 0, 0, 0, 0, 0),
+              eye(181, 0, 257, 258, 0, 0, 0, 0, 0),
+              1, -38, -10, 0, 0, -18),
+     290, 40, MimoFace::Easing::Brake},
+    // Drop through the bottom of the wobble.
+    {makePose(eye(-179, 0, 245, 248, 0, 0, 0, 0, 0),
+              eye(176, 0, 218, 224, 0, 0, 0, 0, 0),
+              1, -5, 44, 0, 0, -5),
+     230, 0, MimoFace::Easing::Fall},
+    // Overcorrect to the right.
+    {makePose(eye(-180, 0, 260, 261, 0, 0, 0, 0, 0),
+              eye(176, 0, 220, 225, 0, 0, 0, 0, 0),
+              1, 39, 2, 0, 0, 18),
+     270, 70, MimoFace::Easing::Brake},
+    // Float back over the top, still unequal.
+    {makePose(eye(-177, 0, 230, 239, 0, 0, 0, 0, 0),
+              eye(179, 0, 249, 252, 0, 0, 0, 0, 0),
+              1, 4, -36, 0, 0, 5),
+     380, 80, MimoFace::Easing::Smooth},
 };
 
 // The pupils converge on the connector at the top of the port-up display,
 // then follow the face as it springs away from the contact.
 const MimoFace::Keyframe kPlugInFrames[] = {
-    {makePose(eye(-184, -6, 198, 252, 0, -3, 0.06f, 0.67f, -0.88f),
-              eye(184, -6, 198, 252, 0, 3, 0.06f, -0.67f, -0.88f)),
-     120, 160, MimoFace::Easing::Snappy},
-    // Compress into the contact and hold for an instant before the jolt.
-    {makePose(eye(-167, -8, 226, 68, -24, -4),
-              eye(167, -8, 226, 68, -24, 4), 0.98f, 0, -24),
-     175, 65, MimoFace::Easing::Smooth},
-    {makePose(eye(-174, 2, 145, 329, 0, -4, 0, 0.14f, 0.52f),
-              eye(174, 2, 145, 329, 0, 4, 0, -0.14f, 0.52f),
-              1.02f, 0, 35),
-     170, 100, MimoFace::Easing::Spring},
-    // A long exhale releases the stretch into soft, upturned lids.
-    {makePose(eye(-183, -3, 223, 51, 41, -2),
-              eye(183, -3, 223, 51, 41, 2), 1, 0, -6),
-     390, 350, MimoFace::Easing::Smooth},
+    // Notice the connector overhead.
+    {makePose(eye(-184, -6, 198, 280, 0, -3, 0.06f, 0.67f, -0.95f),
+              eye(184, -6, 198, 265, 0, 3, 0.06f, -0.67f, -0.95f),
+              1, 0, -8, 0, 0, 0),
+     150, 230, MimoFace::Easing::Snappy},
+    // Gather into the contact above.
+    {makePose(eye(-167, -8, 226, 35, -24, -4, 0, 0, 0),
+              eye(167, -8, 226, 45, -24, 4, 0, 0, 0),
+              0.98f, 0, -37, 0, 0, 0),
+     250, 130, MimoFace::Easing::Gather},
+    // The charge shoots through the face.
+    {makePose(eye(-174, 2, 130, 360, 0, -4, 0, 0.14f, 0.52f),
+              eye(174, 2, 150, 335, 0, 4, 0, -0.14f, 0.52f),
+              1.02f, 0, 42, 0, 0, 0),
+     130, 100, MimoFace::Easing::Brake},
+    // Squeeze into a delighted crescent.
+    {makePose(eye(-183, -3, 223, 35, 68, -2, 0, 0, 0),
+              eye(183, -3, 223, 42, 62, 2, 0, 0, 0),
+              1, 0, 3, 0, 0, 0),
+     260, 180, MimoFace::Easing::Smooth},
+    // Release a long relieved exhale.
+    {makePose(eye(-183, -3, 223, 51, 41, -2, 0, 0, 0),
+              eye(183, -3, 223, 51, 41, 2, 0, 0, 0),
+              1, 0, -9, 0, 0, 0),
+     560, 600, MimoFace::Easing::Smooth},
 };
 constexpr uint16_t kPlugInReleaseMs = 320;
 
@@ -367,11 +487,11 @@ constexpr uint16_t kPlugInReleaseMs = 320;
 const MimoFace::ExpressionSpec kExpressions[] = {
     {"IDLE", kIdleFrames, 3, MimoFace::PlaybackMode::Loop, kNaturalBlink,
      kIdleMotion, true},
-    {"LISTENING", kListeningFrames, 3, MimoFace::PlaybackMode::Loop,
+    {"LISTENING", kListeningFrames, 4, MimoFace::PlaybackMode::Loop,
      kAttentiveBlink, kListeningMotion, true},
-    {"THINKING", kThinkingFrames, 4, MimoFace::PlaybackMode::Loop,
+    {"THINKING", kThinkingFrames, 5, MimoFace::PlaybackMode::Loop,
      kThoughtfulBlink, kThinkingMotion, true},
-    {"HAPPY", kHappyFrames, 4, MimoFace::PlaybackMode::Once, kExpressiveBlink,
+    {"HAPPY", kHappyFrames, 5, MimoFace::PlaybackMode::Once, kExpressiveBlink,
      kHappyMotion, false},
     {"EXCITED", kExcitedFrames, 6, MimoFace::PlaybackMode::Once,
      kExpressiveBlink, kExcitedMotion, false},
@@ -385,7 +505,7 @@ const MimoFace::ExpressionSpec kExpressions[] = {
      kSurprisedMotion, false},
     {"SAD", kSadFrames, 4, MimoFace::PlaybackMode::Once, kSoftBlink, kSadMotion,
      false},
-    {"SLEEPY", kSleepyFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
+    {"SLEEPY", kSleepyFrames, 5, MimoFace::PlaybackMode::Once, kNoBlink,
      kSleepyMotion, false},
     {"DIZZY", kDizzyFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
      kDizzyMotion, false},
@@ -654,6 +774,14 @@ const char *MimoFace::activeName() const {
 
 float MimoFace::ease(Easing easingMode, float progress) {
     const float value = clamp01(progress);
+    // Both curves stay within their poses and stop with zero velocity.
+    // Anticipation and recoil are authored poses, so squints cannot invert.
+    if (easingMode == Easing::Brake) {
+        const float inverse = 1.0f - value;
+        return smootherStep(1.0f - inverse * inverse);
+    }
+    if (easingMode == Easing::Gather)
+        return smootherStep(value * value);
     if (easingMode == Easing::Fall)
         return value * value;
     if (easingMode == Easing::Snappy) {
