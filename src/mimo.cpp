@@ -19,7 +19,8 @@ constexpr uint16_t kObservingDurationMs = 2400;
 constexpr uint16_t kExpressionEntryMs = 220;
 constexpr uint16_t kAmbientEntryMs = 380;
 constexpr uint8_t kDoubleBlinkPercent = 40;
-constexpr uint8_t kStayIdlePercent = 20;
+constexpr uint32_t kAmbientRestMinMs = 2500;
+constexpr uint32_t kAmbientRestMaxMs = 5500;
 // Idle stands for the observing glance. Gesture reactions have their own
 // triggers and are deliberately absent from the spontaneous repertoire.
 constexpr ExpressionId kIdleChoices[] = {
@@ -837,7 +838,8 @@ void MimoFace::show(ExpressionId expression, uint32_t nowMs, bool autoReturn,
 
     browseExpression_ = expression;
     const ExpressionSpec &expressionSpec = spec(expression);
-    if (expressionSpec.persistent) {
+    if (expressionSpec.persistent &&
+        (!autoReturn || expression == ExpressionId::Idle)) {
         baseExpression_ = expression;
         play(expression, nowMs, expressionSpec.defaultPlaybackMode, false,
              firstTransitionMs);
@@ -856,7 +858,7 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
 
     // Explicit expression playback always takes precedence over the ambient
     // overlay, including a direct request to return to Idle.
-    ambientActionPending_ = false;
+    nextAmbientAtMs_ = 0;
     ambientPlaybackActive_ = false;
     observingStartedMs_ = 0;
     // Returning to the resting face is part of the preceding performance.
@@ -1105,7 +1107,7 @@ void MimoFace::reactToPowerConnection(uint32_t nowMs) {
         return;
     chargingAnimationStartedMs_ = nowMs;
     chargingAnimationActive_ = true;
-    ambientActionPending_ = false;
+    nextAmbientAtMs_ = 0;
     observingStartedMs_ = 0;
     forceRender_ = true;
 }
@@ -1293,10 +1295,6 @@ float MimoFace::blinkScale(uint32_t nowMs) {
             secondBlinkInProgress_ = true;
             nextBlinkAtMs_ = nowMs + random(95, 166);
         } else {
-            if (secondBlinkInProgress_ &&
-                targetExpression_ == ExpressionId::Idle) {
-                ambientActionPending_ = true;
-            }
             scheduleNextBlink(nowMs, false);
         }
         return 1.0f;
@@ -1314,39 +1312,26 @@ float MimoFace::blinkScale(uint32_t nowMs) {
 }
 
 bool MimoFace::hasActiveAmbientInteraction() const {
-    const float normalizedTiltX = tiltTargetX_ / kTiltTravelX;
-    const float normalizedTiltY = tiltTargetY_ / kTiltTravelY;
-    const float tiltMagnitude =
-        sqrtf(normalizedTiltX * normalizedTiltX +
-              normalizedTiltY * normalizedTiltY);
-    return touchActive_ || swipeActive_ || tiltMagnitude > 0.12f ||
-           shakeIntensityTarget_ > 0.08f;
+    // A held tilt and ordinary backpack sway may steer the gaze without
+    // suppressing the entire repertoire. Touch and strong shakes take over.
+    return touchActive_ || swipeActive_ || shakeIntensityTarget_ > 0.35f;
 }
 
-void MimoFace::startPendingAmbientAction(uint32_t nowMs) {
-    if (!ambientActionPending_)
-        return;
-    ambientActionPending_ = false;
-
-    if (targetExpression_ != ExpressionId::Idle ||
-        baseExpression_ != ExpressionId::Idle ||
-        hasActiveAmbientInteraction()) {
-        return;
+void MimoFace::startAmbientAction(uint32_t nowMs) {
+    nextAmbientAtMs_ = 0;
+    constexpr uint8_t count = sizeof(kIdleChoices) / sizeof(kIdleChoices[0]);
+    static_assert(count == 7, "Update the ambient bag when choices change");
+    uint8_t excluded = count;
+    for (uint8_t i = 0; i < count; ++i) {
+        if (kIdleChoices[i] == lastPlayedExpression_) excluded = i;
     }
-
-    if (random(100) < kStayIdlePercent)
-        return;
-
-    ExpressionId choices[sizeof(kIdleChoices) / sizeof(kIdleChoices[0])];
-    size_t count = 0;
-    for (ExpressionId expression : kIdleChoices) {
-        if (expression != lastPlayedExpression_)
-            choices[count++] = expression;
-    }
-    const ExpressionId choice = choices[random(count)];
+    const uint8_t index = ambientSelection_.next(excluded, [](uint8_t limit) {
+        return static_cast<uint8_t>(random(limit));
+    });
+    const ExpressionId choice = kIdleChoices[index];
     if (choice == ExpressionId::Idle) {
         lastPlayedExpression_ = choice;
-        observingMirrored_ = random(2) != 0;
+        observingMirrored_ = !observingMirrored_;
         observingStartedMs_ = nowMs;
         return;
     }
@@ -1718,16 +1703,26 @@ void MimoFace::update(uint32_t nowMs) {
 
     const bool ambientInteraction = hasActiveAmbientInteraction();
     if (ambientInteraction) {
-        ambientActionPending_ = false;
+        nextAmbientAtMs_ = 0;
         if (ambientPlaybackActive_ || observingStartedMs_ != 0) {
             play(baseExpression_, nowMs,
                  spec(baseExpression_).defaultPlaybackMode, false, 180);
         }
     }
-    if (chargingAnimationActive_) {
-        ambientActionPending_ = false;
-    } else {
-        startPendingAmbientAction(nowMs);
+    if (chargingAnimationActive_ || ambientInteraction) {
+        nextAmbientAtMs_ = 0;
+    } else if (targetExpression_ == ExpressionId::Idle &&
+               baseExpression_ == ExpressionId::Idle &&
+               observingStartedMs_ == 0) {
+        if (nextAmbientAtMs_ == 0) {
+            // Rest is timed from completion, not the beginning of an action.
+            nextAmbientAtMs_ = nowMs +
+                random(kAmbientRestMinMs, kAmbientRestMaxMs + 1);
+        } else if (deadlineReached(nowMs, nextAmbientAtMs_) &&
+                   blinkStartedMs_ == 0 && !secondBlinkInProgress_) {
+            // Finish any blink already in progress before changing the face.
+            startAmbientAction(nowMs);
+        }
     }
 
     // Blend the current keyframe, then move to the next one when it is due.
