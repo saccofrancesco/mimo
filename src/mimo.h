@@ -170,7 +170,7 @@ class MimoFace {
     void render(uint32_t nowMs);
     void drawEye(const EyePose &eye, float centerX, float centerY, float blink);
     void drawDizzyEyePattern(const EyePose &eye, float centerX, float centerY,
-                             int8_t side, uint32_t nowMs);
+                             int8_t side, uint32_t nowMs, float strength);
     void drawDizzyLightning(const EyePose &eye, float centerX, float centerY,
                             int8_t side, uint32_t nowMs);
     DirtyRect eyeBounds(const EyePose &eye, float centerX, float centerY,
@@ -182,6 +182,19 @@ class MimoFace {
     bool ready_ = false;
     bool forceRender_ = true;
     bool requiresFullClear_ = true;
+    // Capture the composed frame, including gaze, tilt and eyelid closure.
+    // These are screen coordinates, after projection and display scaling.
+    struct DisplayedFace {
+        EyePose left;
+        EyePose right;
+        float centerX;
+        float centerY;
+        float blink;
+        float dizzy;
+    };
+    DisplayedFace displayed_{};
+    DisplayedFace outgoing_{};
+    uint16_t handoffMs_ = 0;
     Pose currentPose_{};
     Pose fromPose_{};
     Pose targetPose_{};
@@ -202,10 +215,9 @@ class MimoFace {
     uint32_t blinkStartedMs_ = 0;
     bool secondBlinkPending_ = false;
     bool secondBlinkInProgress_ = false;
-    bool nextIdleBlinkIsDouble_ = false;
     bool ambientActionPending_ = false;
     bool ambientPlaybackActive_ = false;
-    ExpressionId lastAmbientExpression_ = ExpressionId::Idle;
+    ExpressionId lastAmbientExpression_ = ExpressionId::Count;
 
     // Ambient observing temporarily directs the gaze while Idle is playing.
     bool observingMirrored_ = false;
