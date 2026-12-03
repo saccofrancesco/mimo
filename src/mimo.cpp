@@ -11,7 +11,9 @@ constexpr float kPi = 3.14159265358979323846f;
 // All pose dimensions use a device-independent 1000 x 1000 design space.
 // The 400 x 400 circular composition uses a 0.4 render scale.
 constexpr float kDesignSize = 1000.0f;
-constexpr float kEyeSizeMultiplier = 1.30f;
+constexpr float kEyeSizeMultiplier = 1.45f;
+constexpr float kEyeSpacingMultiplier = 1.18f;
+constexpr float kMinimumEyeGap = 20.0f;
 constexpr uint32_t kFrameIntervalUs = 16667;
 constexpr uint16_t kObservingDurationMs = 2400;
 constexpr uint16_t kExpressionEntryMs = 220;
@@ -1446,6 +1448,14 @@ void MimoFace::render(uint32_t nowMs) {
         }
     }
 
+    // Widen the pair around its own midpoint before adding gaze and rotation.
+    const float eyeMidpointX =
+        (renderedPose.leftEye.x + renderedPose.rightEye.x) * 0.5f;
+    renderedPose.leftEye.x = eyeMidpointX +
+        (renderedPose.leftEye.x - eyeMidpointX) * kEyeSpacingMultiplier;
+    renderedPose.rightEye.x = eyeMidpointX +
+        (renderedPose.rightEye.x - eyeMidpointX) * kEyeSpacingMultiplier;
+
     const float gazeX = motion.eyeX + interactionX_ + shakeOffsetX_ +
                         attention.eyeX * attentionWeight_;
     const float gazeY = motion.eyeY + interactionY_ + shakeOffsetY_ +
@@ -1517,6 +1527,16 @@ void MimoFace::render(uint32_t nowMs) {
     } else {
         handoffMs_ = 0;
     }
+    // Perspective and expression handoffs can pull wide eyes together.
+    // Keep an eight-pixel gap at 400 px without changing the pair's midpoint.
+    const float requiredSeparation =
+        (displayed_.left.width + displayed_.right.width) * 0.5f +
+        kMinimumEyeGap * designScale;
+    const float extraSeparation = std::max(
+        0.0f, requiredSeparation - (displayed_.right.x - displayed_.left.x));
+    displayed_.left.x -= extraSeparation * 0.5f;
+    displayed_.right.x += extraSeparation * 0.5f;
+
     const DisplayedFace &face = displayed_;
     DirtyRect leftBounds = eyeBounds(face.left, face.centerX, face.centerY, face.blink);
     DirtyRect rightBounds = eyeBounds(face.right, face.centerX, face.centerY, face.blink);
