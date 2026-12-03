@@ -11,6 +11,7 @@ constexpr float kPi = 3.14159265358979323846f;
 // All pose dimensions use a device-independent 1000 x 1000 design space.
 // The 400 x 400 circular composition uses a 0.4 render scale.
 constexpr float kDesignSize = 1000.0f;
+constexpr float kEyeSizeMultiplier = 1.30f;
 constexpr uint32_t kFrameIntervalUs = 16667;
 constexpr uint16_t kDoubleBlinkGapMs = 120;
 constexpr uint16_t kObservingDurationMs = 2400;
@@ -1722,9 +1723,10 @@ void MimoFace::render(uint32_t nowMs) {
     const auto scaleEye = [eyeScale](EyePose &eye) {
         eye.x *= eyeScale;
         eye.y *= eyeScale;
-        eye.width *= eyeScale;
-        eye.height *= eyeScale;
-        eye.bend *= eyeScale;
+        const float shapeScale = eyeScale * kEyeSizeMultiplier;
+        eye.width *= shapeScale;
+        eye.height *= shapeScale;
+        eye.bend *= shapeScale;
     };
     scaleEye(renderedPose.leftEye);
     scaleEye(renderedPose.rightEye);
