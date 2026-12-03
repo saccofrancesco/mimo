@@ -21,10 +21,6 @@ constexpr uint8_t kAmbientHappyWeight = 17;
 constexpr uint8_t kAmbientSleepyWeight = 6;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
-constexpr uint16_t kStatusBackground = 0x1082;
-constexpr uint16_t kStatusBorder = 0x3186;
-constexpr uint16_t kChargingGreen = 0x5F0E;
-constexpr uint16_t kChargingAnimationDurationMs = 2400;
 // Gray outlines separate the moving rings and sparks in the dizzy effect.
 constexpr uint16_t kEyeEdgeColor = 0x738E;
 constexpr float kTouchTravelX = 70.0f;
@@ -364,6 +360,26 @@ const MimoFace::Keyframe kExitFrames[] = {
               eye(23, 0, 45, 43), 0.13f, 0, 12),
      125, 30, MimoFace::Easing::Snappy},
 };
+
+// The pupils converge on the connector, then follow the lift of the face.
+const MimoFace::Keyframe kPlugInFrames[] = {
+    {makePose(eye(-184, 6, 198, 252, 0, -3, 0.06f, 0.67f, 0.88f),
+              eye(184, 6, 198, 252, 0, 3, 0.06f, -0.67f, 0.88f)),
+     120, 160, MimoFace::Easing::Snappy},
+    // Compress into the contact and hold for an instant before the jolt.
+    {makePose(eye(-167, 8, 226, 68, -24, -4),
+              eye(167, 8, 226, 68, -24, 4), 0.98f, 0, 24),
+     175, 65, MimoFace::Easing::Smooth},
+    {makePose(eye(-174, -2, 145, 329, 0, -4, 0, 0.14f, -0.52f),
+              eye(174, -2, 145, 329, 0, 4, 0, -0.14f, -0.52f),
+              1.02f, 0, -35),
+     170, 100, MimoFace::Easing::Spring},
+    // A long exhale releases the stretch into soft, upturned lids.
+    {makePose(eye(-183, 3, 223, 51, 41, -2),
+              eye(183, 3, 223, 51, 41, 2), 1, 0, 6),
+     390, 350, MimoFace::Easing::Smooth},
+};
+constexpr uint16_t kPlugInReleaseMs = 320;
 
 // Keep this catalog in ExpressionId order so an ID maps to its specification.
 const MimoFace::ExpressionSpec kExpressions[] = {
@@ -733,9 +749,6 @@ void MimoFace::dismiss(uint32_t nowMs) {
     releaseSwipe();
     setTiltTarget(0.0f, 0.0f);
     setShakeTarget(0.0f, 0.0f, 0.0f);
-    batteryVisibleUntilMs_ = 0;
-    batteryRevealWeight_ = 0.0f;
-    batteryCharging_ = false;
     chargingAnimationActive_ = false;
     play(ExpressionId::Exit, nowMs, PlaybackMode::Once, false);
 }
@@ -983,51 +996,38 @@ void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
                     kShakeTravelY * shakeIntensityTarget_;
 }
 
-void MimoFace::showBattery(int32_t percentage, uint32_t nowMs,
-                           uint16_t durationMs) {
+void MimoFace::reactToPowerConnection(uint32_t nowMs) {
     if (!ready_)
         return;
-
-    if (ambientPlaybackActive_) {
-        play(baseExpression_, nowMs,
-             spec(baseExpression_).defaultPlaybackMode, false, 180);
-    }
+    chargingAnimationStartedMs_ = nowMs;
+    chargingAnimationActive_ = true;
     ambientActionPending_ = false;
     observingStartedMs_ = 0;
-    batteryLevel_ = static_cast<int16_t>(
-        std::max<int32_t>(-1, std::min<int32_t>(100, percentage)));
-    batteryVisibleUntilMs_ = nowMs + std::max<uint16_t>(1, durationMs);
     forceRender_ = true;
 }
 
-void MimoFace::setCharging(bool charging, int32_t percentage,
-                           uint32_t nowMs) {
-    if (!ready_)
-        return;
-
-    batteryLevel_ = static_cast<int16_t>(
-        std::max<int32_t>(-1, std::min<int32_t>(100, percentage)));
-    if (charging == batteryCharging_) {
-        forceRender_ = true;
-        return;
+// The expression timeline keeps running beneath the reaction. Blend back to
+// its live pose so a loop or gesture can continue from its current frame.
+MimoFace::Pose MimoFace::chargingPose(const Pose &underlying, uint32_t nowMs) {
+    uint32_t elapsed = nowMs - chargingAnimationStartedMs_;
+    const Pose *from = &underlying;
+    for (const Keyframe &frame : kPlugInFrames) {
+        if (elapsed < frame.transitionMs)
+            return interpolate(*from, frame.pose,
+                               elapsed / static_cast<float>(frame.transitionMs),
+                               frame.easing);
+        elapsed -= frame.transitionMs;
+        if (elapsed < frame.holdMs)
+            return frame.pose;
+        elapsed -= frame.holdMs;
+        from = &frame.pose;
     }
-
-    batteryCharging_ = charging;
-    if (batteryCharging_) {
-        batteryVisibleUntilMs_ = 0;
-        chargingAnimationStartedMs_ = nowMs;
-        chargingAnimationActive_ = true;
-        ambientActionPending_ = false;
-        observingStartedMs_ = 0;
-        if (ambientPlaybackActive_) {
-            play(baseExpression_, nowMs,
-                 spec(baseExpression_).defaultPlaybackMode, false, 140);
-        }
-        scheduleNextBlink(nowMs, false);
-    } else {
-        batteryVisibleUntilMs_ = nowMs + 3200;
-    }
-    forceRender_ = true;
+    if (elapsed < kPlugInReleaseMs)
+        return interpolate(*from, underlying,
+                           elapsed / static_cast<float>(kPlugInReleaseMs),
+                           Easing::Smooth);
+    chargingAnimationActive_ = false;
+    return underlying;
 }
 
 // Blend touch, motion, shake, and swipe into one spring-driven pose offset.
@@ -1135,17 +1135,6 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
         (attentionTarget - attentionWeight_) *
         std::min(1.0f, elapsedSeconds * (touchActive_ ? 8.0f : 3.5f));
 
-    const bool batteryVisible =
-        batteryCharging_ || (batteryVisibleUntilMs_ != 0 &&
-                             !deadlineReached(nowMs, batteryVisibleUntilMs_));
-    const float batteryTarget = batteryVisible ? 1.0f : 0.0f;
-    batteryRevealWeight_ +=
-        (batteryTarget - batteryRevealWeight_) *
-        std::min(1.0f, elapsedSeconds * 8.0f);
-    if (!batteryVisible && batteryRevealWeight_ < 0.001f) {
-        batteryRevealWeight_ = 0.0f;
-        batteryVisibleUntilMs_ = 0;
-    }
 }
 
 void MimoFace::invalidate() {
@@ -1153,7 +1142,6 @@ void MimoFace::invalidate() {
     requiresFullClear_ = true;
     previousLeftBounds_.valid = false;
     previousRightBounds_.valid = false;
-    previousBatteryBounds_.valid = false;
     nextFrameUs_ = 0;
 }
 
@@ -1430,126 +1418,6 @@ MimoFace::DirtyRect MimoFace::eyeBounds(const EyePose &eye, float centerX,
             static_cast<int16_t>(std::max(0, bottom - top)), true};
 }
 
-MimoFace::DirtyRect MimoFace::batteryBounds(float reveal) const {
-    if (reveal <= 0.001f)
-        return {};
-
-    const int screenWidth = M5.Display.width();
-    const int screenHeight = M5.Display.height();
-    const float designScale =
-        std::min(screenWidth, screenHeight) / kDesignSize;
-    const int pillWidth = lroundf(400.0f * designScale);
-    const int pillHeight = lroundf(116.0f * designScale);
-    const int centerX = screenWidth / 2;
-    const int targetCenterY =
-        screenHeight - lroundf(210.0f * designScale);
-    const int hiddenCenterY = screenHeight + pillHeight / 2 + 4;
-    const int centerY = lroundf(
-        mixFloat(hiddenCenterY, targetCenterY, smootherStep(reveal)));
-    constexpr int kPadding = 3;
-    const int left = centerX - pillWidth / 2 - kPadding;
-    const int top = centerY - pillHeight / 2 - kPadding;
-    const int right = centerX + (pillWidth + 1) / 2 + kPadding;
-    const int bottom = centerY + (pillHeight + 1) / 2 + kPadding;
-    return {static_cast<int16_t>(left), static_cast<int16_t>(top),
-            static_cast<int16_t>(right - left),
-            static_cast<int16_t>(bottom - top), true};
-}
-
-void MimoFace::drawBatteryStatus(const DirtyRect &bounds,
-                                 uint32_t nowMs) const {
-    if (!bounds.valid)
-        return;
-
-    const float designScale =
-        std::min(M5.Display.width(), M5.Display.height()) / kDesignSize;
-    const int padding =
-        std::max(2, static_cast<int>(lroundf(7.0f * designScale)));
-    const int left = bounds.x + padding;
-    const int top = bounds.y + padding;
-    const int width = bounds.width - padding * 2;
-    const int height = bounds.height - padding * 2;
-    if (width <= 0 || height <= 0)
-        return;
-
-    const uint16_t accent = batteryCharging_      ? kChargingGreen
-                            : batteryLevel_ < 0   ? TFT_LIGHTGREY
-                            : batteryLevel_ <= 10 ? TFT_RED
-                            : batteryLevel_ <= 20 ? TFT_ORANGE
-                                                  : TFT_WHITE;
-    const int radius = height / 2;
-    M5.Display.fillRoundRect(left, top, width, height, radius,
-                             kStatusBackground);
-    M5.Display.drawRoundRect(left, top, width, height, radius,
-                             batteryCharging_ ? accent : kStatusBorder);
-
-    const int centerY = top + height / 2;
-    const int iconWidth =
-        std::max(18, static_cast<int>(lroundf(58.0f * designScale)));
-    const int iconHeight =
-        std::max(10, static_cast<int>(lroundf(30.0f * designScale)));
-    const int iconX = left + lroundf(38.0f * designScale);
-    const int iconY = centerY - iconHeight / 2;
-    const int iconRadius =
-        std::max(2, static_cast<int>(lroundf(6.0f * designScale)));
-    M5.Display.drawRoundRect(iconX, iconY, iconWidth, iconHeight, iconRadius,
-                             accent);
-    const int terminalWidth =
-        std::max(2, static_cast<int>(lroundf(6.0f * designScale)));
-    const int terminalHeight = std::max(4, iconHeight / 2);
-    M5.Display.fillRoundRect(iconX + iconWidth, centerY - terminalHeight / 2,
-                             terminalWidth, terminalHeight,
-                             std::max(1, terminalWidth / 2), accent);
-    if (batteryLevel_ >= 0) {
-        const int fillPadding =
-            std::max(2, static_cast<int>(lroundf(5.0f * designScale)));
-        const int availableWidth = iconWidth - fillPadding * 2;
-        const int fillWidth =
-            lroundf(availableWidth * batteryLevel_ / 100.0f);
-        if (fillWidth > 0) {
-            M5.Display.fillRoundRect(
-                iconX + fillPadding, iconY + fillPadding, fillWidth,
-                iconHeight - fillPadding * 2, std::max(1, iconRadius / 2),
-                accent);
-        }
-    }
-
-    if (batteryCharging_) {
-        const int boltCenterX =
-            iconX + iconWidth + terminalWidth +
-            std::max(6, static_cast<int>(lroundf(15.0f * designScale)));
-        const int boltHalfHeight =
-            std::max(7, static_cast<int>(lroundf(17.0f * designScale)));
-        const int boltWidth =
-            std::max(4, static_cast<int>(lroundf(9.0f * designScale)));
-        const uint16_t boltColor =
-            (nowMs / 420) % 2 == 0 ? TFT_WHITE : kChargingGreen;
-        M5.Display.fillTriangle(
-            boltCenterX + boltWidth / 2, centerY - boltHalfHeight,
-            boltCenterX - boltWidth, centerY + 1,
-            boltCenterX + 1, centerY + 1, boltColor);
-        M5.Display.fillTriangle(
-            boltCenterX - 1, centerY - 1,
-            boltCenterX + boltWidth, centerY - 1,
-            boltCenterX - boltWidth / 2, centerY + boltHalfHeight,
-            boltColor);
-    }
-
-    char percentage[8];
-    if (batteryLevel_ < 0) {
-        snprintf(percentage, sizeof(percentage), "--%%");
-    } else {
-        snprintf(percentage, sizeof(percentage), "%d%%", batteryLevel_);
-    }
-    const int textX = left + lroundf(width * 0.69f);
-    M5.Display.setFont(&fonts::Font4);
-    M5.Display.setTextSize(1);
-    M5.Display.setTextDatum(middle_center);
-    M5.Display.setTextColor(accent, kStatusBackground);
-    M5.Display.drawString(percentage, textX, centerY);
-    M5.Display.setTextDatum(top_left);
-}
-
 void MimoFace::clearDirtyRect(const DirtyRect &rect) {
     if (!rect.valid || rect.width <= 0 || rect.height <= 0)
         return;
@@ -1592,68 +1460,11 @@ void MimoFace::render(uint32_t nowMs) {
     }
     const float swipeTravel = std::min(
         1.0f, (fabsf(swipeOffsetX_) + fabsf(swipeOffsetY_) * 0.6f) / 110.0f);
-    const float batteryReveal = smootherStep(batteryRevealWeight_);
-
-    float chargingFaceScale = 1.0f;
-    float chargingFaceY = 0.0f;
-    float chargingGazeY = 0.0f;
-    float chargingEyeWidth = 1.0f;
-    float chargingLeftEyeWidth = 1.0f;
-    float chargingRightEyeWidth = 1.0f;
-    float chargingEyeHeight = 1.0f;
-    float chargingHeadPitch = 0.0f;
-    float chargingHeadRoll = 0.0f;
-    float chargingBlink = 1.0f;
-    if (chargingAnimationActive_) {
-        const uint32_t elapsedMs = nowMs - chargingAnimationStartedMs_;
-        if (elapsedMs >= kChargingAnimationDurationMs) {
-            chargingAnimationActive_ = false;
-        } else if (elapsedMs < 220) {
-            const float close = smootherStep(elapsedMs / 220.0f);
-            chargingBlink = 1.0f - 0.92f * close;
-            chargingEyeWidth = 1.0f + 0.10f * close;
-            chargingFaceScale = 1.0f - 0.06f * close;
-            chargingFaceY = 11.0f * close;
-            chargingHeadPitch = 5.0f * close;
-            chargingHeadRoll = 3.0f * close;
-        } else if (elapsedMs < 500) {
-            const float open = smootherStep((elapsedMs - 220) / 280.0f);
-            const float rebound = sinf(open * kPi) * (1.0f - open);
-            chargingBlink = 0.08f + 0.92f * open;
-            chargingEyeWidth = 1.0f + 0.10f * (1.0f - open) +
-                               0.04f * rebound;
-            chargingEyeHeight = 1.0f + 0.30f * rebound;
-            chargingFaceScale = 0.94f + 0.06f * open + 0.10f * rebound;
-            chargingFaceY = 11.0f * (1.0f - open) - 8.0f * open;
-            chargingHeadPitch = 5.0f * (1.0f - open) - 4.0f * open;
-            chargingHeadRoll = 3.0f * (1.0f - open) - 3.0f * open +
-                               2.2f * rebound;
-        } else {
-            const float pulseTime = (elapsedMs - 500) / 330.0f;
-            const float pulse = std::max(0.0f, sinf(pulseTime * 2.0f * kPi));
-            const float laggedPulse =
-                std::max(0.0f, sinf(pulseTime * 2.0f * kPi - 0.45f));
-            const float settle = elapsedMs < 1500
-                                     ? 1.0f
-                                     : 1.0f - smootherStep(
-                                                   (elapsedMs - 1500) / 900.0f);
-            chargingFaceScale = 1.0f + 0.045f * pulse * settle;
-            chargingFaceY = -8.0f * settle;
-            chargingGazeY = 12.0f * settle;
-            chargingLeftEyeWidth = 1.0f + 0.13f * pulse * settle;
-            chargingRightEyeWidth = 1.0f + 0.13f * laggedPulse * settle;
-            chargingEyeHeight = 1.0f + 0.08f * pulse * settle;
-            chargingHeadPitch = -4.0f * settle;
-            chargingHeadRoll = 2.5f * sinf(pulseTime * kPi) * settle;
-        }
-    }
-
-    renderedPose.faceScale *= chargingFaceScale;
-    renderedPose.faceY += chargingFaceY;
+    if (chargingAnimationActive_)
+        renderedPose = chargingPose(renderedPose, nowMs);
     const float scale = renderedPose.faceScale * motion.scale *
                         (1.0f - swipeTravel * 0.025f) *
-                        (1.0f - shakeIntensity_ * 0.018f) *
-                        (1.0f - batteryReveal * 0.06f);
+                        (1.0f - shakeIntensity_ * 0.018f);
     AttentionPose attention = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0};
     float leftEyeWidthScale = 1.0f;
     float rightEyeWidthScale = 1.0f;
@@ -1692,26 +1503,21 @@ void MimoFace::render(uint32_t nowMs) {
     renderedPose.leftEye.pupilY += lookY;
     renderedPose.rightEye.pupilY += lookY;
     renderedPose.leftEye.x += gazeX;
-    renderedPose.leftEye.y += gazeY + chargingGazeY;
-    renderedPose.leftEye.width *=
-        leftEyeWidthScale * chargingEyeWidth * chargingLeftEyeWidth;
-    renderedPose.leftEye.height *= chargingEyeHeight;
+    renderedPose.leftEye.y += gazeY;
+    renderedPose.leftEye.width *= leftEyeWidthScale;
     renderedPose.rightEye.x += gazeX;
-    renderedPose.rightEye.y += gazeY + chargingGazeY;
-    renderedPose.rightEye.width *=
-        rightEyeWidthScale * chargingEyeWidth * chargingRightEyeWidth;
-    renderedPose.rightEye.height *= chargingEyeHeight;
+    renderedPose.rightEye.y += gazeY;
+    renderedPose.rightEye.width *= rightEyeWidthScale;
 
     const float headYaw = renderedPose.headYaw + headYaw_ +
                           attention.yaw * attentionWeight_ +
                           shakeOffsetX_ / kShakeTravelX * 8.0f;
     const float headPitch = renderedPose.headPitch + headPitch_ +
-                            chargingHeadPitch +
                             attention.pitch * attentionWeight_ +
                             swipeOffsetY_ / 110.0f * 6.0f +
                             shakeOffsetY_ / kShakeTravelY * 6.0f;
     const float headRoll =
-        renderedPose.headRoll + headRoll_ + chargingHeadRoll +
+        renderedPose.headRoll + headRoll_ +
         attention.roll * attentionWeight_ -
         swipeOffsetX_ / 120.0f * 7.0f - shakeOffsetX_ / kShakeTravelX * 10.0f;
     projectEyeOntoHead(renderedPose.leftEye, -1.0f, headYaw, headPitch,
@@ -1738,15 +1544,13 @@ void MimoFace::render(uint32_t nowMs) {
     const int centerY =
         height / 2 +
         lroundf((renderedPose.faceY + motion.faceY) * designScale +
-                swipeOffsetY_ + shakeOffsetY_ * designScale * 0.30f -
-                58.0f * designScale * batteryReveal);
+                swipeOffsetY_ + shakeOffsetY_ * designScale * 0.30f);
 
-    const float blink = std::min(blinkScale(nowMs), chargingBlink);
+    const float blink = chargingAnimationActive_ ? 1.0f : blinkScale(nowMs);
     DirtyRect leftBounds =
         eyeBounds(renderedPose.leftEye, centerX, centerY, blink);
     DirtyRect rightBounds =
         eyeBounds(renderedPose.rightEye, centerX, centerY, blink);
-    const DirtyRect currentBatteryBounds = batteryBounds(batteryReveal);
     if (targetExpression_ == ExpressionId::Dizzy) {
         const auto expandForLightning = [width, height](DirtyRect &bounds) {
             constexpr int kEffectPadding = 28;
@@ -1771,8 +1575,6 @@ void MimoFace::render(uint32_t nowMs) {
     } else {
         clearDirtyRect(mergeRects(previousLeftBounds_, leftBounds));
         clearDirtyRect(mergeRects(previousRightBounds_, rightBounds));
-        clearDirtyRect(
-            mergeRects(previousBatteryBounds_, currentBatteryBounds));
     }
     const bool faceHasDismissed =
         targetExpression_ == ExpressionId::Exit && playbackComplete_;
@@ -1780,18 +1582,16 @@ void MimoFace::render(uint32_t nowMs) {
         drawEye(renderedPose.leftEye, centerX, centerY, blink);
         drawEye(renderedPose.rightEye, centerX, centerY, blink);
     }
-    if (!faceHasDismissed && targetExpression_ == ExpressionId::Dizzy) {
+    if (!chargingAnimationActive_ && targetExpression_ == ExpressionId::Dizzy) {
         drawDizzyEyePattern(renderedPose.leftEye, centerX, centerY, -1, nowMs);
         drawDizzyEyePattern(renderedPose.rightEye, centerX, centerY, 1, nowMs);
         drawDizzyLightning(renderedPose.leftEye, centerX, centerY, -1, nowMs);
         drawDizzyLightning(renderedPose.rightEye, centerX, centerY, 1, nowMs);
     }
-    drawBatteryStatus(currentBatteryBounds, nowMs);
     M5.Display.endWrite();
 
     previousLeftBounds_ = leftBounds;
     previousRightBounds_ = rightBounds;
-    previousBatteryBounds_ = currentBatteryBounds;
 }
 
 // Advance the timeline and render at the target frame interval.
