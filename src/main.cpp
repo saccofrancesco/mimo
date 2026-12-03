@@ -76,7 +76,6 @@ void loop() {
     const uint32_t nowMs = millis();
     // Capture edges once, then route them according to the current screen.
     const bool buttonBWasClicked = M5.BtnB.wasClicked();
-    const bool buttonAWasClicked = M5.BtnA.wasClicked();
     device.update(nowMs);
 
     switch (appMode) {
@@ -84,7 +83,7 @@ void loop() {
         if (buttonBWasClicked)
             beginMimoExit(nowMs);
         else
-            interactions.update(nowMs, buttonAWasClicked);
+            interactions.update(nowMs);
         break;
     case AppMode::DismissedMimo:
         if (buttonBWasClicked)
