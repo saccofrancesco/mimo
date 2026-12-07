@@ -28,6 +28,7 @@ constexpr uint16_t kImuCalibrationSamples = 30;
 constexpr int16_t kExternalPowerMinimumMv = 4000;
 constexpr int16_t kGestureDirectionLockPx = 12;
 constexpr uint16_t kSwipeTransitionMs = 160;
+constexpr uint8_t kSerialBytesPerUpdate = 32;
 } // namespace
 
 void MimoInteractions::resetShakeSequence() {
@@ -286,18 +287,29 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
 }
 
 void MimoInteractions::handleSerialCommands(uint32_t nowMs) {
-    // A newline ends one expression command; cap the buffer to bound memory.
-    while (Serial.available() > 0) {
-        const char character = static_cast<char>(Serial.read());
+    // Leave excess input for the next update so a busy serial client cannot
+    // hold up the display. An overlong line is discarded through its ending.
+    for (uint8_t consumed = 0;
+         consumed < kSerialBytesPerUpdate && Serial.available() > 0;
+         ++consumed) {
+        const int nextByte = Serial.read();
+        if (nextByte < 0)
+            break;
+        const char character = static_cast<char>(nextByte);
         if (character == '\n' || character == '\r') {
-            if (serialCommand_.length() == 0)
-                continue;
-            if (face_.showFromCommand(serialCommand_, nowMs)) {
-                device_.vibrate();
+            if (!discardingSerialLine_ && serialCommandLength_ > 0) {
+                serialCommand_[serialCommandLength_] = '\0';
+                if (face_.showFromCommand(String(serialCommand_), nowMs))
+                    device_.vibrate();
             }
-            serialCommand_ = "";
-        } else if (serialCommand_.length() < 32) {
-            serialCommand_ += character;
+            serialCommandLength_ = 0;
+            discardingSerialLine_ = false;
+        } else if (character == '\0' ||
+                   serialCommandLength_ == kSerialCommandCapacity) {
+            serialCommandLength_ = 0;
+            discardingSerialLine_ = true;
+        } else if (!discardingSerialLine_) {
+            serialCommand_[serialCommandLength_++] = character;
         }
     }
 }
