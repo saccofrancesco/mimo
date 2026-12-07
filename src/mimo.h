@@ -157,6 +157,8 @@ class MimoFace {
     void startKeyframe(uint8_t index, uint32_t nowMs,
                        uint16_t transitionOverrideMs = 0);
     void sampleCurrentPose(uint32_t nowMs);
+    uint32_t currentKeyframeEndsAt() const;
+    uint32_t remainingPlaybackMs(uint32_t nowMs) const;
     void advanceTimeline(uint32_t nowMs);
     void completePlayback(uint32_t nowMs);
     void scheduleNextBlink(uint32_t nowMs, bool useInitialDelay);
@@ -207,7 +209,6 @@ class MimoFace {
     uint32_t transitionDurationMs_ = 260;
     Easing transitionEasing_ = Easing::Smooth;
     uint32_t expressionStartedMs_ = 0;
-    uint32_t expressionEndsAtMs_ = 0;
     uint32_t nextBlinkAtMs_ = 0;
     uint32_t blinkStartedMs_ = 0;
     bool secondBlinkPending_ = false;
