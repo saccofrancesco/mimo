@@ -1463,23 +1463,6 @@ void MimoFace::drawDizzyLightning(const EyePose &eye, float centerX,
     drawBoltSegment(x2, y2, x3, y3);
 }
 
-MimoFace::DirtyRect MimoFace::mergeRects(const DirtyRect &first,
-                                         const DirtyRect &second) {
-    if (!first.valid)
-        return second;
-    if (!second.valid)
-        return first;
-    const int left = std::min<int>(first.x, second.x);
-    const int top = std::min<int>(first.y, second.y);
-    const int right =
-        std::max<int>(first.x + first.width, second.x + second.width);
-    const int bottom =
-        std::max<int>(first.y + first.height, second.y + second.height);
-    return {static_cast<int16_t>(left), static_cast<int16_t>(top),
-            static_cast<int16_t>(right - left),
-            static_cast<int16_t>(bottom - top), true};
-}
-
 MimoFace::DirtyRect MimoFace::eyeBounds(const EyePose &eye, float centerX,
                                         float centerY, float blink) const {
     const float eyeX = centerX + eye.x;
@@ -1692,8 +1675,10 @@ void MimoFace::render(uint32_t nowMs) {
         M5.Display.fillScreen(kBackground);
         requiresFullClear_ = false;
     } else {
-        clearDirtyRect(mergeRects(previousLeftBounds_, leftBounds));
-        clearDirtyRect(mergeRects(previousRightBounds_, rightBounds));
+        // Only pixels drawn in the last frame need erasing. New positions are
+        // already black and both eyes are redrawn after these clears.
+        clearDirtyRect(previousLeftBounds_);
+        clearDirtyRect(previousRightBounds_);
     }
     drawEye(face.left, face.centerX, face.centerY, face.blink);
     drawEye(face.right, face.centerX, face.centerY, face.blink);
