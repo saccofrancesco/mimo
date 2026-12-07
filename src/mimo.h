@@ -22,6 +22,15 @@ enum class ExpressionId : uint8_t {
     Count,
 };
 
+// Idle represents the observing glance. Gesture reactions are not spontaneous.
+constexpr ExpressionId kIdleChoices[] = {
+    ExpressionId::Idle,     ExpressionId::Listening, ExpressionId::Thinking,
+    ExpressionId::Excited,  ExpressionId::Curious,   ExpressionId::Confused,
+    ExpressionId::Sad,
+};
+constexpr uint8_t kAmbientChoiceCount =
+    sizeof(kIdleChoices) / sizeof(kIdleChoices[0]);
+
 // Owns Mimo's expression timeline, ambient motion, and direct display drawing.
 // Home-screen input interpretation lives in MimoInteractions.
 class MimoFace {
@@ -204,7 +213,7 @@ class MimoFace {
     bool secondBlinkPending_ = false;
     bool secondBlinkInProgress_ = false;
     uint32_t nextAmbientAtMs_ = 0;
-    AmbientSelection<7> ambientSelection_;
+    AmbientSelection<kAmbientChoiceCount> ambientSelection_;
     bool ambientPlaybackActive_ = false;
     ExpressionId lastPlayedExpression_ = ExpressionId::Count;
 
