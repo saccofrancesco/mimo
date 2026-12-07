@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "mimo.h"
+#include "mimoConfig.h"
 #include "mimoMath.h"
 
 #include <algorithm>
@@ -22,13 +23,6 @@ constexpr uint16_t kAmbientEntryMs = 380;
 constexpr uint8_t kDoubleBlinkPercent = 40;
 constexpr uint32_t kAmbientRestMinMs = 2500;
 constexpr uint32_t kAmbientRestMaxMs = 5500;
-// Idle stands for the observing glance. Gesture reactions have their own
-// triggers and are deliberately absent from the spontaneous repertoire.
-constexpr ExpressionId kIdleChoices[] = {
-    ExpressionId::Idle,     ExpressionId::Listening, ExpressionId::Thinking,
-    ExpressionId::Excited,  ExpressionId::Curious,   ExpressionId::Confused,
-    ExpressionId::Sad,
-};
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // Gray outlines separate the moving rings and sparks in the dizzy effect.
@@ -487,31 +481,43 @@ constexpr MimoFace::Keyframe kPlugInFrames[] = {
 };
 constexpr uint16_t kPlugInReleaseMs = 320;
 
+template <size_t Count>
+constexpr uint8_t frameCount(const MimoFace::Keyframe (&)[Count]) {
+    static_assert(Count <= UINT8_MAX, "Keyframe count must fit in uint8_t");
+    return static_cast<uint8_t>(Count);
+}
+
 // Keep this catalog in ExpressionId order so an ID maps to its specification.
 constexpr MimoFace::ExpressionSpec kExpressions[] = {
-    {kIdleFrames, 3, MimoFace::PlaybackMode::Loop, kNaturalBlink,
+    {kIdleFrames, frameCount(kIdleFrames), MimoFace::PlaybackMode::Loop,
+     kNaturalBlink,
      kIdleMotion, true},
-    {kListeningFrames, 4, MimoFace::PlaybackMode::Loop,
-     kAttentiveBlink, kListeningMotion, true},
-    {kThinkingFrames, 5, MimoFace::PlaybackMode::Loop,
+    {kListeningFrames, frameCount(kListeningFrames),
+     MimoFace::PlaybackMode::Loop, kAttentiveBlink, kListeningMotion, true},
+    {kThinkingFrames, frameCount(kThinkingFrames), MimoFace::PlaybackMode::Loop,
      kThoughtfulBlink, kThinkingMotion, true},
-    {kHappyFrames, 5, MimoFace::PlaybackMode::Once, kExpressiveBlink,
+    {kHappyFrames, frameCount(kHappyFrames), MimoFace::PlaybackMode::Once,
+     kExpressiveBlink,
      kHappyMotion, false},
-    {kExcitedFrames, 6, MimoFace::PlaybackMode::Once,
+    {kExcitedFrames, frameCount(kExcitedFrames), MimoFace::PlaybackMode::Once,
      kExpressiveBlink, kExcitedMotion, false},
-    {kCuriousFrames, 4, MimoFace::PlaybackMode::Once,
+    {kCuriousFrames, frameCount(kCuriousFrames), MimoFace::PlaybackMode::Once,
      kAttentiveBlink, kCuriousMotion, false},
-    {kConfusedFrames, 4, MimoFace::PlaybackMode::Once,
+    {kConfusedFrames, frameCount(kConfusedFrames), MimoFace::PlaybackMode::Once,
      kFocusedBlink, kConfusedMotion, false},
-    {kAngryFrames, 4, MimoFace::PlaybackMode::Once, kFocusedBlink,
+    {kAngryFrames, frameCount(kAngryFrames), MimoFace::PlaybackMode::Once,
+     kFocusedBlink,
      kAngryMotion, false},
-    {kSurprisedFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
-     kSurprisedMotion, false},
-    {kSadFrames, 4, MimoFace::PlaybackMode::Once, kSoftBlink, kSadMotion,
+    {kSurprisedFrames, frameCount(kSurprisedFrames),
+     MimoFace::PlaybackMode::Once, kNoBlink, kSurprisedMotion, false},
+    {kSadFrames, frameCount(kSadFrames), MimoFace::PlaybackMode::Once,
+     kSoftBlink, kSadMotion,
      false},
-    {kSleepyFrames, 5, MimoFace::PlaybackMode::Once, kNoBlink,
+    {kSleepyFrames, frameCount(kSleepyFrames), MimoFace::PlaybackMode::Once,
+     kNoBlink,
      kSleepyMotion, false},
-    {kDizzyFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
+    {kDizzyFrames, frameCount(kDizzyFrames), MimoFace::PlaybackMode::Once,
+     kNoBlink,
      kDizzyMotion, false},
 };
 
@@ -1041,7 +1047,8 @@ void MimoFace::setSwipeOffset(float screenDeltaX, float screenDeltaY,
     swipePreviewTarget_ =
         previewDirection == 0
             ? 0.0f
-            : std::min(0.34f, fabsf(screenDeltaX) / 52.0f * 0.34f);
+            : std::min(0.34f, fabsf(screenDeltaX) /
+                                    mimoConfig::kGestureCommitPx * 0.34f);
     swipePreviewDirection_ = previewDirection;
 }
 
@@ -1278,10 +1285,8 @@ bool MimoFace::hasActiveAmbientInteraction() const {
 
 void MimoFace::startAmbientAction(uint32_t nowMs) {
     nextAmbientAtMs_ = 0;
-    constexpr uint8_t count = sizeof(kIdleChoices) / sizeof(kIdleChoices[0]);
-    static_assert(count == 7, "Update the ambient bag when choices change");
-    uint8_t excluded = count;
-    for (uint8_t i = 0; i < count; ++i) {
+    uint8_t excluded = kAmbientChoiceCount;
+    for (uint8_t i = 0; i < kAmbientChoiceCount; ++i) {
         if (kIdleChoices[i] == lastPlayedExpression_) excluded = i;
     }
     const uint8_t index = ambientSelection_.next(excluded, [](uint8_t limit) {
