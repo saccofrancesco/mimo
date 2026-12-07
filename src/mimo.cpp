@@ -858,6 +858,9 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     if (!ready_)
         return;
 
+    // An input may interrupt between frames; start from the live pose.
+    sampleCurrentPose(nowMs);
+
     // Explicit expression playback always takes precedence over the ambient
     // overlay, including a direct request to return to Idle.
     nextAmbientAtMs_ = 0;
@@ -911,6 +914,18 @@ void MimoFace::startKeyframe(uint8_t index, uint32_t nowMs,
     transitionDurationMs_ = transitionOverrideMs == 0 ? keyframe.transitionMs
                                                       : transitionOverrideMs;
     transitionEasing_ = keyframe.easing;
+}
+
+void MimoFace::sampleCurrentPose(uint32_t nowMs) {
+    const uint32_t elapsed = nowMs - transitionStartedMs_;
+    if (transitionDurationMs_ > 0 && elapsed < transitionDurationMs_) {
+        currentPose_ =
+            interpolate(fromPose_, targetPose_,
+                        elapsed / static_cast<float>(transitionDurationMs_),
+                        transitionEasing_);
+    } else {
+        currentPose_ = targetPose_;
+    }
 }
 
 void MimoFace::advanceTimeline(uint32_t nowMs) {
@@ -1727,21 +1742,22 @@ void MimoFace::update(uint32_t nowMs) {
         }
     }
 
-    // Blend the current keyframe, then move to the next one when it is due.
-    const uint32_t elapsed = nowMs - transitionStartedMs_;
-    if (transitionDurationMs_ > 0 && elapsed < transitionDurationMs_) {
-        currentPose_ =
-            interpolate(fromPose_, targetPose_,
-                        elapsed / static_cast<float>(transitionDurationMs_),
-                        transitionEasing_);
-    } else {
-        currentPose_ = targetPose_;
-    }
-    advanceTimeline(nowMs);
-
     const uint32_t nowUs = micros();
     const bool frameDue =
         nextFrameUs_ == 0 || static_cast<int32_t>(nowUs - nextFrameUs_) >= 0;
+    const ExpressionSpec &expression = spec(targetExpression_);
+    const Keyframe &keyframe = expression.keyframes[activeKeyframeIndex_];
+    const uint32_t keyframeEndsAt =
+        transitionStartedMs_ + transitionDurationMs_ + keyframe.holdMs;
+    const bool keyframeDue =
+        !playbackComplete_ && deadlineReached(nowMs, keyframeEndsAt);
+    if (!forceRender_ && !frameDue && !keyframeDue)
+        return;
+
+    // Keep timeline changes timely, while sampling ordinary motion only for
+    // frames that will be drawn.
+    sampleCurrentPose(nowMs);
+    advanceTimeline(nowMs);
     if (!forceRender_ && !frameDue)
         return;
 
