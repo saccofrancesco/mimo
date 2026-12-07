@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "mimo.h"
+#include "mimoMath.h"
 
 #include <algorithm>
 #include <cmath>
@@ -552,17 +553,13 @@ const AttentionPose kIdleAttention[] = {
     {-27.0f, -4.0f, -4.0f, -12.0f, 1.0f, 5000, 640},
 };
 
-float mixFloat(float from, float to, float amount) {
-    return from + (to - from) * amount;
-}
-
 AttentionPose mixAttention(const AttentionPose &from, const AttentionPose &to,
                            float amount) {
-    return {mixFloat(from.yaw, to.yaw, amount),
-            mixFloat(from.pitch, to.pitch, amount),
-            mixFloat(from.roll, to.roll, amount),
-            mixFloat(from.eyeX, to.eyeX, amount),
-            mixFloat(from.eyeY, to.eyeY, amount),
+    return {mimoMath::mix(from.yaw, to.yaw, amount),
+            mimoMath::mix(from.pitch, to.pitch, amount),
+            mimoMath::mix(from.roll, to.roll, amount),
+            mimoMath::mix(from.eyeX, to.eyeX, amount),
+            mimoMath::mix(from.eyeY, to.eyeY, amount),
             0,
             0};
 }
@@ -597,9 +594,9 @@ ObservingSample sampleObserving(uint32_t elapsedMs, bool mirrored) {
             static_cast<float>(kHeadFollowEndsMs - kEyeLeadEndsMs));
         attention = mixAttention(eyeLead, headFollow, progress);
         leftWidth =
-            mixFloat(kLeadLeftWidth, kFollowLeftWidth, progress);
+            mimoMath::mix(kLeadLeftWidth, kFollowLeftWidth, progress);
         rightWidth =
-            mixFloat(kLeadRightWidth, kFollowRightWidth, progress);
+            mimoMath::mix(kLeadRightWidth, kFollowRightWidth, progress);
     } else if (elapsedMs >= kHeadFollowEndsMs &&
                elapsedMs < kSettleStartsMs) {
         attention = headFollow;
@@ -612,9 +609,9 @@ ObservingSample sampleObserving(uint32_t elapsedMs, bool mirrored) {
             static_cast<float>(kSettleEndsMs - kSettleStartsMs));
         attention = mixAttention(headFollow, settle, progress);
         leftWidth =
-            mixFloat(kFollowLeftWidth, kSettleLeftWidth, progress);
+            mimoMath::mix(kFollowLeftWidth, kSettleLeftWidth, progress);
         rightWidth =
-            mixFloat(kFollowRightWidth, kSettleRightWidth, progress);
+            mimoMath::mix(kFollowRightWidth, kSettleRightWidth, progress);
     } else if (elapsedMs >= kSettleEndsMs) {
         attention = settle;
         leftWidth = kSettleLeftWidth;
@@ -678,7 +675,7 @@ float microSaccade(uint32_t nowMs, float seed) {
     const float next = attentionHash(step, seed);
     const float progress =
         smootherStep(std::min(1.0f, elapsed / static_cast<float>(kMoveMs)));
-    return mixFloat(previous, next, progress);
+    return mimoMath::mix(previous, next, progress);
 }
 
 float sampleOscillator(const MimoFace::Oscillator &oscillator, float time) {
@@ -708,20 +705,19 @@ MotionSample sampleMotion(const MimoFace::MotionProfile &profile, float time) {
 
 MotionSample mixMotion(const MotionSample &from, const MotionSample &to,
                        float amount) {
-    const auto mix = [amount](float a, float b) {
-        return a + (b - a) * amount;
-    };
-    return {mix(from.faceX, to.faceX), mix(from.faceY, to.faceY),
-            mix(from.eyeX, to.eyeX), mix(from.eyeY, to.eyeY),
-            mix(from.scale, to.scale)};
+    return {mimoMath::mix(from.faceX, to.faceX, amount),
+            mimoMath::mix(from.faceY, to.faceY, amount),
+            mimoMath::mix(from.eyeX, to.eyeX, amount),
+            mimoMath::mix(from.eyeY, to.eyeY, amount),
+            mimoMath::mix(from.scale, to.scale, amount)};
 }
 
 // Apply head rotation to each eye before computing its display bounds.
 void projectEyeOntoHead(MimoFace::EyePose &eye, float side, float headYaw,
                         float headPitch, float headRoll, float sinRoll,
                         float cosRoll) {
-    const float yaw = std::max(-1.0f, std::min(1.0f, headYaw / 35.0f));
-    const float pitch = std::max(-1.0f, std::min(1.0f, headPitch / 28.0f));
+    const float yaw = mimoMath::clampSigned(headYaw / 35.0f);
+    const float pitch = mimoMath::clampSigned(headPitch / 28.0f);
     const float horizontalCompression = 1.0f - fabsf(yaw) * 0.16f;
     const float depthScale =
         std::max(0.74f, 1.0f + side * yaw * 0.16f - fabsf(pitch) * 0.03f);
@@ -736,10 +732,6 @@ void projectEyeOntoHead(MimoFace::EyePose &eye, float side, float headYaw,
     eye.x = rotatedX;
     eye.y = rotatedY;
     eye.angle += headRoll + yaw * 7.0f + side * yaw * 3.5f;
-}
-
-bool deadlineReached(uint32_t now, uint32_t deadline) {
-    return deadline != 0 && static_cast<int32_t>(now - deadline) >= 0;
 }
 
 } // namespace
@@ -790,34 +782,28 @@ float MimoFace::ease(Easing easingMode, float progress) {
 
 MimoFace::EyePose MimoFace::interpolateEye(const EyePose &from,
                                            const EyePose &to, float amount) {
-    const auto mix = [amount](float a, float b) {
-        return a + (b - a) * amount;
-    };
-    return {mix(from.x, to.x),
-            mix(from.y, to.y),
-            mix(from.width, to.width),
-            mix(from.height, to.height),
-            mix(from.bend, to.bend),
-            mix(from.angle, to.angle),
-            mix(from.lid, to.lid),
-            mix(from.pupilX, to.pupilX),
-            mix(from.pupilY, to.pupilY)};
+    return {mimoMath::mix(from.x, to.x, amount),
+            mimoMath::mix(from.y, to.y, amount),
+            mimoMath::mix(from.width, to.width, amount),
+            mimoMath::mix(from.height, to.height, amount),
+            mimoMath::mix(from.bend, to.bend, amount),
+            mimoMath::mix(from.angle, to.angle, amount),
+            mimoMath::mix(from.lid, to.lid, amount),
+            mimoMath::mix(from.pupilX, to.pupilX, amount),
+            mimoMath::mix(from.pupilY, to.pupilY, amount)};
 }
 
 MimoFace::Pose MimoFace::interpolate(const Pose &from, const Pose &to,
                                      float progress, Easing easingMode) {
     const float amount = ease(easingMode, progress);
-    const auto mix = [amount](float a, float b) {
-        return a + (b - a) * amount;
-    };
     return {interpolateEye(from.leftEye, to.leftEye, amount),
             interpolateEye(from.rightEye, to.rightEye, amount),
-            mix(from.faceScale, to.faceScale),
-            mix(from.faceX, to.faceX),
-            mix(from.faceY, to.faceY),
-            mix(from.headYaw, to.headYaw),
-            mix(from.headPitch, to.headPitch),
-            mix(from.headRoll, to.headRoll)};
+            mimoMath::mix(from.faceScale, to.faceScale, amount),
+            mimoMath::mix(from.faceX, to.faceX, amount),
+            mimoMath::mix(from.faceY, to.faceY, amount),
+            mimoMath::mix(from.headYaw, to.headYaw, amount),
+            mimoMath::mix(from.headPitch, to.headPitch, amount),
+            mimoMath::mix(from.headRoll, to.headRoll, amount)};
 }
 
 // Public playback methods choose the target expression and manage its return
@@ -925,7 +911,7 @@ void MimoFace::advanceTimeline(uint32_t nowMs) {
     const Keyframe &keyframe = expression.keyframes[activeKeyframeIndex_];
     const uint32_t keyframeEndsAt =
         transitionStartedMs_ + transitionDurationMs_ + keyframe.holdMs;
-    if (!deadlineReached(nowMs, keyframeEndsAt))
+    if (!mimoMath::deadlineReached(nowMs, keyframeEndsAt))
         return;
 
     const int nextIndex =
@@ -1037,9 +1023,9 @@ void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
     const float halfWidth = std::max(1.0f, M5.Display.width() * 0.5f);
     const float halfHeight = std::max(1.0f, M5.Display.height() * 0.5f);
     const float normalizedX =
-        std::max(-1.0f, std::min(1.0f, (screenX - halfWidth) / halfWidth));
+        mimoMath::clampSigned((screenX - halfWidth) / halfWidth);
     const float normalizedY =
-        std::max(-1.0f, std::min(1.0f, (screenY - halfHeight) / halfHeight));
+        mimoMath::clampSigned((screenY - halfHeight) / halfHeight);
     touchTargetX_ = normalizedX * kTouchTravelX;
     touchTargetY_ = normalizedY * kTouchTravelY;
     touchActive_ = true;
@@ -1083,20 +1069,20 @@ void MimoFace::commitSwipe(int8_t direction, uint32_t nowMs,
 
 void MimoFace::setTiltTarget(float normalizedX, float normalizedY,
                              float motionLeadX, float motionLeadY) {
-    tiltTargetX_ = std::max(-1.0f, std::min(1.0f, normalizedX)) * kTiltTravelX;
-    tiltTargetY_ = std::max(-1.0f, std::min(1.0f, normalizedY)) * kTiltTravelY;
+    tiltTargetX_ = mimoMath::clampSigned(normalizedX) * kTiltTravelX;
+    tiltTargetY_ = mimoMath::clampSigned(normalizedY) * kTiltTravelY;
     tiltLeadTargetX_ =
-        std::max(-1.0f, std::min(1.0f, motionLeadX)) * kTiltLeadTravelX;
+        mimoMath::clampSigned(motionLeadX) * kTiltLeadTravelX;
     tiltLeadTargetY_ =
-        std::max(-1.0f, std::min(1.0f, motionLeadY)) * kTiltLeadTravelY;
+        mimoMath::clampSigned(motionLeadY) * kTiltLeadTravelY;
 }
 
 void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
                               float intensity) {
     shakeIntensityTarget_ = clamp01(intensity);
-    shakeTargetX_ = std::max(-1.0f, std::min(1.0f, normalizedX)) *
+    shakeTargetX_ = mimoMath::clampSigned(normalizedX) *
                     kShakeTravelX * shakeIntensityTarget_;
-    shakeTargetY_ = std::max(-1.0f, std::min(1.0f, normalizedY)) *
+    shakeTargetY_ = mimoMath::clampSigned(normalizedY) *
                     kShakeTravelY * shakeIntensityTarget_;
 }
 
@@ -1154,28 +1140,20 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
     // so the same feel is retained if the display resolution changes.
     const float stiffness = touchActive_ ? 150.0f : 185.0f;
     const float damping = touchActive_ ? 21.0f : 25.5f;
-    interactionVelocityX_ += ((targetX - interactionX_) * stiffness -
-                              interactionVelocityX_ * damping) *
-                             elapsedSeconds;
-    interactionVelocityY_ += ((targetY - interactionY_) * stiffness -
-                              interactionVelocityY_ * damping) *
-                             elapsedSeconds;
-    interactionX_ += interactionVelocityX_ * elapsedSeconds;
-    interactionY_ += interactionVelocityY_ * elapsedSeconds;
+    mimoMath::updateSpringAxis(targetX, stiffness, damping, elapsedSeconds,
+                               interactionX_, interactionVelocityX_);
+    mimoMath::updateSpringAxis(targetY, stiffness, damping, elapsedSeconds,
+                               interactionY_, interactionVelocityY_);
 
     // High-pass IMU acceleration drives a faster spring than ordinary tilt.
     // The small overshoot is intentional: the face appears to have mass instead
     // of merely copying the device position at the instant a shake begins.
     constexpr float kShakeStiffness = 235.0f;
     constexpr float kShakeDamping = 18.0f;
-    shakeVelocityX_ += ((shakeTargetX_ - shakeOffsetX_) * kShakeStiffness -
-                        shakeVelocityX_ * kShakeDamping) *
-                       elapsedSeconds;
-    shakeVelocityY_ += ((shakeTargetY_ - shakeOffsetY_) * kShakeStiffness -
-                        shakeVelocityY_ * kShakeDamping) *
-                       elapsedSeconds;
-    shakeOffsetX_ += shakeVelocityX_ * elapsedSeconds;
-    shakeOffsetY_ += shakeVelocityY_ * elapsedSeconds;
+    mimoMath::updateSpringAxis(shakeTargetX_, kShakeStiffness, kShakeDamping,
+                               elapsedSeconds, shakeOffsetX_, shakeVelocityX_);
+    mimoMath::updateSpringAxis(shakeTargetY_, kShakeStiffness, kShakeDamping,
+                               elapsedSeconds, shakeOffsetY_, shakeVelocityY_);
     shakeIntensity_ += (shakeIntensityTarget_ - shakeIntensity_) *
                        std::min(1.0f, elapsedSeconds * 13.0f);
 
@@ -1189,17 +1167,12 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
     const float headStiffness = touchActive_ ? 46.0f : 15.0f;
     const float headDamping = touchActive_ ? 11.5f : 7.0f;
 
-    const auto updateHeadAxis = [elapsedSeconds, headStiffness,
-                                 headDamping](float target, float &value,
-                                              float &velocity) {
-        velocity +=
-            ((target - value) * headStiffness - velocity * headDamping) *
-            elapsedSeconds;
-        value += velocity * elapsedSeconds;
-    };
-    updateHeadAxis(targetYaw, headYaw_, headYawVelocity_);
-    updateHeadAxis(targetPitch, headPitch_, headPitchVelocity_);
-    updateHeadAxis(targetRoll, headRoll_, headRollVelocity_);
+    mimoMath::updateSpringAxis(targetYaw, headStiffness, headDamping,
+                               elapsedSeconds, headYaw_, headYawVelocity_);
+    mimoMath::updateSpringAxis(targetPitch, headStiffness, headDamping,
+                               elapsedSeconds, headPitch_, headPitchVelocity_);
+    mimoMath::updateSpringAxis(targetRoll, headStiffness, headDamping,
+                               elapsedSeconds, headRoll_, headRollVelocity_);
 
     if (swipeActive_) {
         swipeVelocityX_ =
@@ -1214,16 +1187,12 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
     } else {
         constexpr float kSwipeReturnStiffness = 190.0f;
         constexpr float kSwipeReturnDamping = 24.0f;
-        swipeVelocityX_ +=
-            ((swipeTargetX_ - swipeOffsetX_) * kSwipeReturnStiffness -
-             swipeVelocityX_ * kSwipeReturnDamping) *
-            elapsedSeconds;
-        swipeVelocityY_ +=
-            ((swipeTargetY_ - swipeOffsetY_) * kSwipeReturnStiffness -
-             swipeVelocityY_ * kSwipeReturnDamping) *
-            elapsedSeconds;
-        swipeOffsetX_ += swipeVelocityX_ * elapsedSeconds;
-        swipeOffsetY_ += swipeVelocityY_ * elapsedSeconds;
+        mimoMath::updateSpringAxis(swipeTargetX_, kSwipeReturnStiffness,
+                                   kSwipeReturnDamping, elapsedSeconds,
+                                   swipeOffsetX_, swipeVelocityX_);
+        mimoMath::updateSpringAxis(swipeTargetY_, kSwipeReturnStiffness,
+                                   kSwipeReturnDamping, elapsedSeconds,
+                                   swipeOffsetY_, swipeVelocityY_);
         swipePreviewAmount_ += (swipePreviewTarget_ - swipePreviewAmount_) *
                                std::min(1.0f, elapsedSeconds * 18.0f);
         if (swipePreviewAmount_ < 0.005f)
@@ -1270,7 +1239,7 @@ float MimoFace::blinkScale(uint32_t nowMs) {
         return 1.0f;
 
     if (blinkStartedMs_ == 0 &&
-        deadlineReached(nowMs, nextBlinkAtMs_)) {
+        mimoMath::deadlineReached(nowMs, nextBlinkAtMs_)) {
         blinkStartedMs_ = nowMs;
     }
     if (blinkStartedMs_ == 0)
@@ -1525,9 +1494,11 @@ void MimoFace::render(uint32_t nowMs) {
                 const float widthWeight =
                     observing.weight * attentionWeight_;
                 leftEyeWidthScale =
-                    mixFloat(1.0f, observing.leftEyeWidthScale, widthWeight);
+                    mimoMath::mix(1.0f, observing.leftEyeWidthScale,
+                                  widthWeight);
                 rightEyeWidthScale =
-                    mixFloat(1.0f, observing.rightEyeWidthScale, widthWeight);
+                    mimoMath::mix(1.0f, observing.rightEyeWidthScale,
+                                  widthWeight);
             }
         }
     }
@@ -1607,10 +1578,14 @@ void MimoFace::render(uint32_t nowMs) {
         const float amount = smootherStep(entryElapsed / static_cast<float>(handoffMs_));
         displayed_.left = interpolateEye(outgoing_.left, displayed_.left, amount);
         displayed_.right = interpolateEye(outgoing_.right, displayed_.right, amount);
-        displayed_.centerX = mixFloat(outgoing_.centerX, displayed_.centerX, amount);
-        displayed_.centerY = mixFloat(outgoing_.centerY, displayed_.centerY, amount);
-        displayed_.blink = mixFloat(outgoing_.blink, displayed_.blink, amount);
-        displayed_.dizzy = mixFloat(outgoing_.dizzy, displayed_.dizzy, amount);
+        displayed_.centerX =
+            mimoMath::mix(outgoing_.centerX, displayed_.centerX, amount);
+        displayed_.centerY =
+            mimoMath::mix(outgoing_.centerY, displayed_.centerY, amount);
+        displayed_.blink =
+            mimoMath::mix(outgoing_.blink, displayed_.blink, amount);
+        displayed_.dizzy =
+            mimoMath::mix(outgoing_.dizzy, displayed_.dizzy, amount);
     } else {
         handoffMs_ = 0;
     }
@@ -1694,7 +1669,7 @@ void MimoFace::update(uint32_t nowMs) {
             // Rest is timed from completion, not the beginning of an action.
             nextAmbientAtMs_ = nowMs +
                 random(kAmbientRestMinMs, kAmbientRestMaxMs + 1);
-        } else if (deadlineReached(nowMs, nextAmbientAtMs_) &&
+        } else if (mimoMath::deadlineReached(nowMs, nextAmbientAtMs_) &&
                    blinkStartedMs_ == 0 && !secondBlinkInProgress_) {
             // Finish any blink already in progress before changing the face.
             startAmbientAction(nowMs);
@@ -1709,7 +1684,7 @@ void MimoFace::update(uint32_t nowMs) {
     const uint32_t keyframeEndsAt =
         transitionStartedMs_ + transitionDurationMs_ + keyframe.holdMs;
     const bool keyframeDue =
-        !playbackComplete_ && deadlineReached(nowMs, keyframeEndsAt);
+        !playbackComplete_ && mimoMath::deadlineReached(nowMs, keyframeEndsAt);
     if (!forceRender_ && !frameDue && !keyframeDue)
         return;
 
