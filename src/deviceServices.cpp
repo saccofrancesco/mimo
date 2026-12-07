@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "deviceServices.h"
+#include "mimoMath.h"
 
 #include <algorithm>
 
@@ -13,10 +14,6 @@ constexpr uint32_t kBrightnessIdleTimeoutMs = 60000;
 constexpr uint32_t kBrightnessFadeDurationMs = 3000;
 constexpr uint8_t kMaximumDisplayBrightness = 255;
 constexpr uint8_t kIdleDisplayBrightness = 112;
-
-bool deadlineReached(uint32_t now, uint32_t deadline) {
-    return deadline != 0 && static_cast<int32_t>(now - deadline) >= 0;
-}
 } // namespace
 
 void DeviceServices::begin() {
@@ -115,7 +112,7 @@ void DeviceServices::vibrate(uint8_t strength, uint16_t durationMs) {
 }
 
 void DeviceServices::updateVibration(uint32_t nowMs) {
-    if (deadlineReached(nowMs, vibrationStopsAtMs_))
+    if (mimoMath::deadlineReached(nowMs, vibrationStopsAtMs_))
         stopVibration();
 }
 
