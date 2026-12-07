@@ -54,8 +54,11 @@ class MimoInteractions {
     uint32_t shakeSequenceStartedMs_ = 0;
     uint32_t lastStrongShakeMs_ = 0;
 
-    // Serial expression commands have a bounded input buffer.
-    String serialCommand_;
+    // Keep an unfinished command across updates without growing the heap.
+    static constexpr uint8_t kSerialCommandCapacity = 32;
+    char serialCommand_[kSerialCommandCapacity + 1] = {};
+    uint8_t serialCommandLength_ = 0;
+    bool discardingSerialLine_ = false;
 
     // Touch gestures lock to one axis until the finger is released.
     GestureAxis gestureAxis_ = GestureAxis::None;
