@@ -4,6 +4,7 @@
 
 #include "deviceServices.h"
 #include "mimo.h"
+#include "mimoMath.h"
 
 #include <M5Unified.h>
 
@@ -221,10 +222,8 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
 
     const float shakeIntensity =
         std::max(0.0f, std::min(1.0f, (shakeEnergy_ - 0.055f) / 0.48f));
-    const float shakeDirectionX =
-        std::max(-1.0f, std::min(1.0f, -deltaX / 0.28f));
-    const float shakeDirectionY =
-        std::max(-1.0f, std::min(1.0f, -deltaY / 0.28f));
+    const float shakeDirectionX = mimoMath::clampSigned(-deltaX / 0.28f);
+    const float shakeDirectionY = mimoMath::clampSigned(-deltaY / 0.28f);
     face_.setShakeTarget(shakeDirectionX, shakeDirectionY, shakeIntensity);
 
     // Alternating strong X swings within a short window trigger Dizzy once.
