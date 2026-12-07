@@ -18,7 +18,7 @@ class DeviceServices {
   private:
     void setupPowerButton();
     void setupVibration();
-    void stopVibration();
+    void stopVibration(uint32_t nowMs);
     void updateBrightness(uint32_t nowMs);
     void updateVibration(uint32_t nowMs);
 
@@ -26,6 +26,7 @@ class DeviceServices {
     M5PM1 powerManager_;
     bool vibrationReady_ = false;
     uint32_t vibrationStopsAtMs_ = 0;
+    uint32_t nextVibrationStopAttemptMs_ = 0;
     uint32_t lastDisplayActivityMs_ = 0;
     uint32_t lastBrightnessUpdateMs_ = 0;
     float currentDisplayBrightness_ = 255.0f;
