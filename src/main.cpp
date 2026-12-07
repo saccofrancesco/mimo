@@ -18,7 +18,6 @@ void setup() {
     auto config = M5.config();
     config.serial_baudrate = 115200;
     M5.begin(config);
-    Serial.begin(115200);
 
     // Mimo hangs with the USB connector and lanyard hole at the top.
     // M5GFX applies this rotation to touch coordinates as well as drawing.
