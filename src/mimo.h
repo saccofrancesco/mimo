@@ -155,6 +155,7 @@ class MimoFace {
     ExpressionId adjacentExpression(int8_t direction) const;
     void startKeyframe(uint8_t index, uint32_t nowMs,
                        uint16_t transitionOverrideMs = 0);
+    void sampleCurrentPose(uint32_t nowMs);
     void advanceTimeline(uint32_t nowMs);
     void completePlayback(uint32_t nowMs);
     void scheduleNextBlink(uint32_t nowMs, bool useInitialDelay);
