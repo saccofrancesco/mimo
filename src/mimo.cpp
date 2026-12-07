@@ -718,7 +718,8 @@ MotionSample mixMotion(const MotionSample &from, const MotionSample &to,
 
 // Apply head rotation to each eye before computing its display bounds.
 void projectEyeOntoHead(MimoFace::EyePose &eye, float side, float headYaw,
-                        float headPitch, float headRoll) {
+                        float headPitch, float headRoll, float sinRoll,
+                        float cosRoll) {
     const float yaw = std::max(-1.0f, std::min(1.0f, headYaw / 35.0f));
     const float pitch = std::max(-1.0f, std::min(1.0f, headPitch / 28.0f));
     const float horizontalCompression = 1.0f - fabsf(yaw) * 0.16f;
@@ -730,11 +731,8 @@ void projectEyeOntoHead(MimoFace::EyePose &eye, float side, float headYaw,
     eye.width *= depthScale * (1.0f - fabsf(yaw) * 0.10f);
     eye.height *= depthScale * (1.0f - fabsf(pitch) * 0.05f);
 
-    const float rollRadians = headRoll * kPi / 180.0f;
-    const float rotatedX =
-        eye.x * cosf(rollRadians) - eye.y * sinf(rollRadians);
-    const float rotatedY =
-        eye.x * sinf(rollRadians) + eye.y * cosf(rollRadians);
+    const float rotatedX = eye.x * cosRoll - eye.y * sinRoll;
+    const float rotatedY = eye.x * sinRoll + eye.y * cosRoll;
     eye.x = rotatedX;
     eye.y = rotatedY;
     eye.angle += headRoll + yaw * 7.0f + side * yaw * 3.5f;
@@ -1502,13 +1500,12 @@ void MimoFace::render(uint32_t nowMs) {
     const float time = nowMs / 1000.0f;
     const ExpressionSpec &expression = spec(targetExpression_);
     const MotionSample lifeMotion = sampleMotion(kIdleMotion, time);
-    const MotionSample emotionMotion = sampleMotion(expression.motion, time);
-
-    float emotionBlend = 0.0f;
+    MotionSample motion = lifeMotion;
     if (targetExpression_ != ExpressionId::Idle) {
-        emotionBlend = smootherStep((nowMs - expressionStartedMs_) /
-                                    static_cast<float>(std::max<uint16_t>(
-                                        1, expression.motion.blendInMs)));
+        float emotionBlend = smootherStep(
+            (nowMs - expressionStartedMs_) /
+            static_cast<float>(std::max<uint16_t>(
+                1, expression.motion.blendInMs)));
         if (returnToBase_ && expressionEndsAtMs_ != 0) {
             const int32_t remainingMs =
                 static_cast<int32_t>(expressionEndsAtMs_ - nowMs);
@@ -1516,10 +1513,9 @@ void MimoFace::render(uint32_t nowMs) {
                                          static_cast<float>(std::max<uint16_t>(
                                              1, expression.motion.blendOutMs)));
         }
+        motion = mixMotion(lifeMotion, sampleMotion(expression.motion, time),
+                           emotionBlend);
     }
-
-    const MotionSample motion =
-        mixMotion(lifeMotion, emotionMotion, emotionBlend);
     Pose renderedPose = currentPose_;
     if (swipePreviewDirection_ != 0 && swipePreviewAmount_ > 0.005f) {
         const Pose &previewPose =
@@ -1597,10 +1593,13 @@ void MimoFace::render(uint32_t nowMs) {
         renderedPose.headRoll + headRoll_ +
         attention.roll * attentionWeight_ -
         swipeOffsetX_ / 120.0f * 7.0f - shakeOffsetX_ / kShakeTravelX * 10.0f;
+    const float rollRadians = headRoll * kPi / 180.0f;
+    const float sinRoll = sinf(rollRadians);
+    const float cosRoll = cosf(rollRadians);
     projectEyeOntoHead(renderedPose.leftEye, -1.0f, headYaw, headPitch,
-                       headRoll);
+                       headRoll, sinRoll, cosRoll);
     projectEyeOntoHead(renderedPose.rightEye, 1.0f, headYaw, headPitch,
-                       headRoll);
+                       headRoll, sinRoll, cosRoll);
 
     const float eyeScale = scale * designScale;
     const auto scaleEye = [eyeScale](EyePose &eye) {
