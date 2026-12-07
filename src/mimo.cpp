@@ -43,26 +43,28 @@ constexpr float kShakeTravelY = 44.0f;
 
 // Eye shapes use design units. Bend lifts the ends when negative and the
 // middle when positive. Lid and pupil coordinates are fractions of eye size.
-MimoFace::EyePose eye(float x, float y, float width, float height,
-                      float bend = 0, float angle = 0, float lid = 0,
-                      float pupilX = 0, float pupilY = 0) {
+constexpr MimoFace::EyePose eye(float x, float y, float width, float height,
+                                float bend = 0, float angle = 0, float lid = 0,
+                                float pupilX = 0, float pupilY = 0) {
     return {x, y, width, height, bend, angle, lid, pupilX, pupilY};
 }
 
-MimoFace::Pose makePose(const MimoFace::EyePose &left,
-                        const MimoFace::EyePose &right, float faceScale = 1.0f,
-                        float faceX = 0.0f, float faceY = -8.0f,
-                        float headYaw = 0.0f, float headPitch = 0.0f,
-                        float headRoll = 0.0f) {
+constexpr MimoFace::Pose makePose(const MimoFace::EyePose &left,
+                                  const MimoFace::EyePose &right,
+                                  float faceScale = 1.0f, float faceX = 0.0f,
+                                  float faceY = -8.0f, float headYaw = 0.0f,
+                                  float headPitch = 0.0f,
+                                  float headRoll = 0.0f) {
     return {left, right, faceScale, faceX, faceY, headYaw, headPitch, headRoll};
 }
 
-MimoFace::Oscillator oscillator(float offset, float amplitude,
-                                float angularFrequency, float phase = 0.0f) {
+constexpr MimoFace::Oscillator oscillator(float offset, float amplitude,
+                                          float angularFrequency,
+                                          float phase = 0.0f) {
     return {offset, amplitude, angularFrequency, phase};
 }
 
-MimoFace::MotionProfile makeMotion(
+constexpr MimoFace::MotionProfile makeMotion(
     const MimoFace::Oscillator &faceX, const MimoFace::Oscillator &faceY,
     const MimoFace::Oscillator &eyeX, const MimoFace::Oscillator &eyeY,
     const MimoFace::Oscillator &scale, uint16_t blendInMs = 180,
@@ -71,62 +73,62 @@ MimoFace::MotionProfile makeMotion(
 }
 
 // Each expression has its own subtle movement and blink rhythm.
-const MimoFace::MotionProfile kIdleMotion =
+constexpr MimoFace::MotionProfile kIdleMotion =
     makeMotion(oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 3.2f, 1.15f),
                oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
                oscillator(1.0f, 0.0045f, 1.05f));
 
-const MimoFace::MotionProfile kHappyMotion = makeMotion(
+constexpr MimoFace::MotionProfile kHappyMotion = makeMotion(
     oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 2.0f, 4.0f),
     oscillator(0.0f, 3.5f, 1.1f), oscillator(0.0f, 2.0f, 0.9f, kPi * 0.5f),
     oscillator(1.0f, 0.008f, 2.4f));
 
-const MimoFace::MotionProfile kAngryMotion =
+constexpr MimoFace::MotionProfile kAngryMotion =
     makeMotion(oscillator(0.0f, 2.0f, 22.0f), oscillator(1.5f, 2.0f, 3.0f),
                oscillator(0.0f, 3.6f, 32.0f), oscillator(0.0f, 0.8f, 2.0f),
                oscillator(1.0f, 0.004f, 2.0f), 150, 220);
 
-const MimoFace::MotionProfile kSurprisedMotion = makeMotion(
+constexpr MimoFace::MotionProfile kSurprisedMotion = makeMotion(
     oscillator(0.0f, 1.5f, 2.2f), oscillator(-1.0f, 3.0f, 2.0f),
     oscillator(0.0f, 1.5f, 1.4f), oscillator(0.0f, 1.0f, 1.2f, kPi * 0.5f),
     oscillator(1.0f, 0.004f, 4.0f), 120, 260);
 
-const MimoFace::MotionProfile kSleepyMotion =
+constexpr MimoFace::MotionProfile kSleepyMotion =
     makeMotion(oscillator(0.0f, 0.0f, 0.0f), oscillator(9.0f, 4.0f, 0.9f),
                oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
                oscillator(1.0f, 0.003f, 0.7f), 320, 420);
 
-const MimoFace::MotionProfile kDizzyMotion =
+constexpr MimoFace::MotionProfile kDizzyMotion =
     makeMotion(oscillator(0.0f, 5.0f, 6.0f), oscillator(0.0f, 7.0f, 6.4f),
                oscillator(0.0f, 5.0f, 7.0f), oscillator(0.0f, 4.0f, 8.8f),
                oscillator(1.0f, 0.012f, 4.2f), 140, 300);
 
-const MimoFace::MotionProfile kListeningMotion =
+constexpr MimoFace::MotionProfile kListeningMotion =
     makeMotion(oscillator(0.0f, 1.2f, 0.65f), oscillator(-1.0f, 2.5f, 0.85f),
                oscillator(0.0f, 2.4f, 0.72f), oscillator(0.0f, 1.5f, 0.58f),
                oscillator(1.0f, 0.0035f, 0.95f), 280, 360);
 
-const MimoFace::MotionProfile kThinkingMotion = makeMotion(
+constexpr MimoFace::MotionProfile kThinkingMotion = makeMotion(
     oscillator(0.0f, 2.8f, 0.52f), oscillator(-2.0f, 3.0f, 0.68f),
     oscillator(0.0f, 4.0f, 0.63f), oscillator(-2.0f, 2.6f, 0.49f, kPi * 0.5f),
     oscillator(1.0f, 0.003f, 0.72f), 320, 420);
 
-const MimoFace::MotionProfile kCuriousMotion =
+constexpr MimoFace::MotionProfile kCuriousMotion =
     makeMotion(oscillator(0.0f, 2.0f, 0.9f), oscillator(-1.0f, 3.5f, 1.15f),
                oscillator(0.0f, 3.0f, 0.8f), oscillator(0.0f, 2.0f, 0.7f),
                oscillator(1.0f, 0.006f, 1.25f), 160, 300);
 
-const MimoFace::MotionProfile kConfusedMotion =
+constexpr MimoFace::MotionProfile kConfusedMotion =
     makeMotion(oscillator(0.0f, 6.0f, 4.2f), oscillator(0.0f, 2.0f, 1.1f),
                oscillator(0.0f, 3.5f, 3.8f), oscillator(0.0f, 1.5f, 1.3f),
                oscillator(1.0f, 0.004f, 1.0f), 170, 320);
 
-const MimoFace::MotionProfile kExcitedMotion =
+constexpr MimoFace::MotionProfile kExcitedMotion =
     makeMotion(oscillator(0.0f, 3.5f, 6.8f), oscillator(0.0f, 3.0f, 4.5f),
                oscillator(0.0f, 4.0f, 5.2f), oscillator(0.0f, 3.0f, 4.8f),
                oscillator(1.0f, 0.014f, 6.2f), 110, 260);
 
-const MimoFace::MotionProfile kSadMotion =
+constexpr MimoFace::MotionProfile kSadMotion =
     makeMotion(oscillator(0.0f, 1.2f, 0.55f), oscillator(8.0f, 3.5f, 0.72f),
                oscillator(0.0f, 1.2f, 0.48f), oscillator(2.0f, 1.0f, 0.5f),
                oscillator(1.0f, 0.0025f, 0.62f), 300, 460);
@@ -146,7 +148,7 @@ constexpr MimoFace::BlinkSettings kSoftBlink = {true, 1800, 3200,
 constexpr MimoFace::BlinkSettings kNoBlink = {false, 0, 0, 0, 0, 0};
 
 // A breath opens the eyes, then their weight settles back down.
-const MimoFace::Keyframe kIdleFrames[] = {
+constexpr MimoFace::Keyframe kIdleFrames[] = {
     // Keep watch; one eye carries slightly more weight.
     {makePose(eye(-190, 0, 202, 280, 2, 0, 0, 0, 0),
               eye(190, 8, 197, 255, 2, 0, 0, 0, 0),
@@ -165,7 +167,7 @@ const MimoFace::Keyframe kIdleFrames[] = {
 };
 
 // Catch a sound on the right, turn after it, then wait for the echo.
-const MimoFace::Keyframe kListeningFrames[] = {
+constexpr MimoFace::Keyframe kListeningFrames[] = {
     // Catch something off to the right.
     {makePose(eye(-188, 0, 197, 165, 0, 0, 0.28f, 0.8f, 0),
               eye(190, -9, 195, 300, 0, 0, 0, 0.85f, 0),
@@ -189,7 +191,7 @@ const MimoFace::Keyframe kListeningFrames[] = {
 };
 
 // Look up to count, lose the count, then find the spot again.
-const MimoFace::Keyframe kThinkingFrames[] = {
+constexpr MimoFace::Keyframe kThinkingFrames[] = {
     // Pin the thought above the left eye.
     {makePose(eye(-181, 1, 205, 170, 0, -6, 0.42f, -0.36f, -0.57f),
               eye(181, -9, 188, 310, 0, 4, 0.08f, -0.42f, -0.8f),
@@ -218,7 +220,7 @@ const MimoFace::Keyframe kThinkingFrames[] = {
 };
 
 // One eye starts smiling before the other catches up.
-const MimoFace::Keyframe kHappyFrames[] = {
+constexpr MimoFace::Keyframe kHappyFrames[] = {
     // Try to contain the smile.
     {makePose(eye(-185, 8, 218, 105, 30, -5, 0, 0, 0),
               eye(188, 4, 207, 200, 8, 3, 0, 0, 0),
@@ -247,7 +249,7 @@ const MimoFace::Keyframe kHappyFrames[] = {
 };
 
 // Crouch, hop left, land wide, then make a smaller hop to the right.
-const MimoFace::Keyframe kExcitedFrames[] = {
+constexpr MimoFace::Keyframe kExcitedFrames[] = {
     // Store the jump in a deep crouch.
     {makePose(eye(-176, 12, 250, 75, 15, -9, 0, 0, 0),
               eye(176, 12, 240, 90, 15, 7, 0, 0, 0),
@@ -281,7 +283,7 @@ const MimoFace::Keyframe kExcitedFrames[] = {
 };
 
 // Peer around the rim, bringing the near eye closer after the glance.
-const MimoFace::Keyframe kCuriousFrames[] = {
+constexpr MimoFace::Keyframe kCuriousFrames[] = {
     // Find something at the rim.
     {makePose(eye(-185, 4, 200, 234, 0, 0, 0.1f, 0.75f, 0),
               eye(182, -3, 198, 276, 0, 0, 0, 0.85f, 0),
@@ -305,7 +307,7 @@ const MimoFace::Keyframe kCuriousFrames[] = {
 };
 
 // One eye challenges the other, then both look inward.
-const MimoFace::Keyframe kConfusedFrames[] = {
+constexpr MimoFace::Keyframe kConfusedFrames[] = {
     // One eye asks; the other refuses.
     {makePose(eye(-185, -10, 180, 340, 0, -9, 0, 0.32f, 0),
               eye(181, 9, 225, 110, 2, 8, 0.4f, -0.3f, 0),
@@ -329,7 +331,7 @@ const MimoFace::Keyframe kConfusedFrames[] = {
 };
 
 // Draw back in disbelief, screw the lids down, then shove forward.
-const MimoFace::Keyframe kAngryFrames[] = {
+constexpr MimoFace::Keyframe kAngryFrames[] = {
     // Recoil from the offending finger.
     {makePose(eye(-185, -4, 192, 295, 0, 8, 0.18f, 0, 0),
               eye(185, -4, 192, 280, 0, -8, 0.18f, 0, 0),
@@ -353,7 +355,7 @@ const MimoFace::Keyframe kAngryFrames[] = {
 };
 
 // Flinch shut, shoot upward, then freeze with round eyes.
-const MimoFace::Keyframe kSurprisedFrames[] = {
+constexpr MimoFace::Keyframe kSurprisedFrames[] = {
     // Flinch into a tight crease.
     {makePose(eye(-183, 0, 227, 25, -17, 0, 0, 0, 0),
               eye(183, 1, 225, 30, -16, 0, 0, 0, 0),
@@ -377,7 +379,7 @@ const MimoFace::Keyframe kSurprisedFrames[] = {
 };
 
 // Try to look up, then let the gaze and the head fall separately.
-const MimoFace::Keyframe kSadFrames[] = {
+constexpr MimoFace::Keyframe kSadFrames[] = {
     // Make a small attempt to look brave.
     {makePose(eye(-178, -2, 197, 246, 0, -22, 0.14f, 0, -0.65f),
               eye(178, 0, 197, 250, 0, 21, 0.14f, 0, -0.65f),
@@ -401,7 +403,7 @@ const MimoFace::Keyframe kSadFrames[] = {
 };
 
 // Nod off, peek through one lid, then give in.
-const MimoFace::Keyframe kSleepyFrames[] = {
+constexpr MimoFace::Keyframe kSleepyFrames[] = {
     // Fight the lids as they grow heavy.
     {makePose(eye(-184, 8, 209, 190, -6, 2, 0.62f, 0, 0.5f),
               eye(185, 6, 205, 230, -5, -1, 0.5f, 0, 0.45f),
@@ -430,7 +432,7 @@ const MimoFace::Keyframe kSleepyFrames[] = {
 };
 
 // The face lists past center and traces a lopsided loop back.
-const MimoFace::Keyframe kDizzyFrames[] = {
+constexpr MimoFace::Keyframe kDizzyFrames[] = {
     // Tip past balance to the left.
     {makePose(eye(-175, 0, 219, 226, 0, 0, 0, 0, 0),
               eye(181, 0, 257, 258, 0, 0, 0, 0, 0),
@@ -455,7 +457,7 @@ const MimoFace::Keyframe kDizzyFrames[] = {
 
 // The pupils converge on the connector at the top of the port-up display,
 // then follow the face as it springs away from the contact.
-const MimoFace::Keyframe kPlugInFrames[] = {
+constexpr MimoFace::Keyframe kPlugInFrames[] = {
     // Notice the connector overhead.
     {makePose(eye(-184, -6, 198, 280, 0, -3, 0.06f, 0.67f, -0.95f),
               eye(184, -6, 198, 265, 0, 3, 0.06f, -0.67f, -0.95f),
@@ -485,7 +487,7 @@ const MimoFace::Keyframe kPlugInFrames[] = {
 constexpr uint16_t kPlugInReleaseMs = 320;
 
 // Keep this catalog in ExpressionId order so an ID maps to its specification.
-const MimoFace::ExpressionSpec kExpressions[] = {
+constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {"IDLE", kIdleFrames, 3, MimoFace::PlaybackMode::Loop, kNaturalBlink,
      kIdleMotion, true},
     {"LISTENING", kListeningFrames, 4, MimoFace::PlaybackMode::Loop,
