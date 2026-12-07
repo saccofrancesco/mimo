@@ -211,9 +211,11 @@ class MimoFace {
     uint32_t expressionStartedMs_ = 0;
     uint32_t nextBlinkAtMs_ = 0;
     uint32_t blinkStartedMs_ = 0;
+    bool blinkActive_ = false;
     bool secondBlinkPending_ = false;
     bool secondBlinkInProgress_ = false;
     uint32_t nextAmbientAtMs_ = 0;
+    bool ambientScheduled_ = false;
     AmbientSelection<kAmbientChoiceCount> ambientSelection_;
     bool ambientPlaybackActive_ = false;
     ExpressionId lastPlayedExpression_ = ExpressionId::Count;
@@ -221,6 +223,7 @@ class MimoFace {
     // Ambient observing temporarily directs the gaze while Idle is playing.
     bool observingMirrored_ = false;
     uint32_t observingStartedMs_ = 0;
+    bool observingActive_ = false;
 
     uint32_t chargingAnimationStartedMs_ = 0;
     bool chargingAnimationActive_ = false;
@@ -263,7 +266,9 @@ class MimoFace {
     float swipePreviewTarget_ = 0.0f;
     int8_t swipePreviewDirection_ = 0;
     uint32_t lastInteractionUpdateMs_ = 0;
+    bool interactionClockStarted_ = false;
     uint32_t nextFrameUs_ = 0;
+    bool frameScheduled_ = false;
     DirtyRect previousLeftBounds_{};
     DirtyRect previousRightBounds_{};
 };

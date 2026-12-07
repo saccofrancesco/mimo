@@ -260,7 +260,7 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
 
         if (shakeSwingCount_ >= kRequiredShakeSwings) {
             shakeReactionActive_ = true;
-            shakeQuietStartedMs_ = 0;
+            shakeQuietActive_ = false;
             resetShakeSequence();
             face_.play(ExpressionId::Dizzy, nowMs,
                        MimoFace::PlaybackMode::Loop, false, 150);
@@ -270,15 +270,16 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
     }
 
     if (shakeIntensity > 0.10f) {
-        shakeQuietStartedMs_ = 0;
+        shakeQuietActive_ = false;
         return;
     }
 
-    if (shakeQuietStartedMs_ == 0) {
+    if (!shakeQuietActive_) {
         shakeQuietStartedMs_ = nowMs;
+        shakeQuietActive_ = true;
     } else if (nowMs - shakeQuietStartedMs_ >= kShakeReleaseDelayMs) {
         shakeReactionActive_ = false;
-        shakeQuietStartedMs_ = 0;
+        shakeQuietActive_ = false;
         resetShakeSequence();
         if (face_.activeExpression() == ExpressionId::Dizzy) {
             face_.show(face_.baseExpression(), nowMs, false, 260);

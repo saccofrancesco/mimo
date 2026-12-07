@@ -39,6 +39,7 @@ class MimoInteractions {
     // The IMU needs a neutral pose and recent samples for tilt and shake.
     uint32_t lastImuInteractionMs_ = 0;
     uint32_t shakeQuietStartedMs_ = 0;
+    bool shakeQuietActive_ = false;
     uint16_t imuCalibrationCount_ = 0;
     float filteredAccelX_ = 0.0f;
     float filteredAccelY_ = 0.0f;

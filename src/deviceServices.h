@@ -25,7 +25,9 @@ class DeviceServices {
     M5IOE1 vibrationExpander_;
     M5PM1 powerManager_;
     bool vibrationReady_ = false;
+    bool vibrationActive_ = false;
     uint32_t vibrationStopsAtMs_ = 0;
+    bool vibrationStopRetryScheduled_ = false;
     uint32_t nextVibrationStopAttemptMs_ = 0;
     uint32_t lastDisplayActivityMs_ = 0;
     uint32_t lastBrightnessUpdateMs_ = 0;

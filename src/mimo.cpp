@@ -758,6 +758,8 @@ bool MimoFace::begin() {
     scheduleNextBlink(nowMs, true);
     forceRender_ = true;
     requiresFullClear_ = true;
+    frameScheduled_ = false;
+    interactionClockStarted_ = false;
     return ready_;
 }
 
@@ -844,9 +846,9 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
 
     // Explicit expression playback always takes precedence over the ambient
     // overlay, including a direct request to return to Idle.
-    nextAmbientAtMs_ = 0;
+    ambientScheduled_ = false;
     ambientPlaybackActive_ = false;
-    observingStartedMs_ = 0;
+    observingActive_ = false;
     // Returning to the resting face is part of the preceding performance.
     if (expression != ExpressionId::Idle)
         lastPlayedExpression_ = expression;
@@ -1108,8 +1110,8 @@ void MimoFace::reactToPowerConnection(uint32_t nowMs) {
         return;
     chargingAnimationStartedMs_ = nowMs;
     chargingAnimationActive_ = true;
-    nextAmbientAtMs_ = 0;
-    observingStartedMs_ = 0;
+    ambientScheduled_ = false;
+    observingActive_ = false;
     forceRender_ = true;
 }
 
@@ -1139,8 +1141,9 @@ MimoFace::Pose MimoFace::chargingPose(const Pose &underlying, uint32_t nowMs) {
 
 // Blend touch, motion, shake, and swipe into one spring-driven pose offset.
 void MimoFace::updateInteraction(uint32_t nowMs) {
-    if (lastInteractionUpdateMs_ == 0) {
+    if (!interactionClockStarted_) {
         lastInteractionUpdateMs_ = nowMs;
+        interactionClockStarted_ = true;
         return;
     }
 
@@ -1230,11 +1233,10 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
 // Blinks and occasional idle actions add life without requiring user input.
 void MimoFace::scheduleNextBlink(uint32_t nowMs, bool useInitialDelay) {
     const BlinkSettings &blink = spec(targetExpression_).blink;
-    blinkStartedMs_ = 0;
+    blinkActive_ = false;
     secondBlinkPending_ = false;
     secondBlinkInProgress_ = false;
     if (!blink.enabled) {
-        nextBlinkAtMs_ = 0;
         return;
     }
 
@@ -1255,18 +1257,19 @@ float MimoFace::blinkScale(uint32_t nowMs) {
     if (!blink.enabled)
         return 1.0f;
 
-    if (blinkStartedMs_ == 0 &&
+    if (!blinkActive_ &&
         mimoMath::deadlineReached(nowMs, nextBlinkAtMs_)) {
         blinkStartedMs_ = nowMs;
+        blinkActive_ = true;
     }
-    if (blinkStartedMs_ == 0)
+    if (!blinkActive_)
         return 1.0f;
 
     const uint32_t elapsed = nowMs - blinkStartedMs_;
     const uint32_t durationMs = blink.closeMs + blink.openMs;
     if (durationMs == 0 || elapsed >= durationMs) {
         if (secondBlinkPending_) {
-            blinkStartedMs_ = 0;
+            blinkActive_ = false;
             secondBlinkPending_ = false;
             secondBlinkInProgress_ = true;
             nextBlinkAtMs_ = nowMs + random(95, 166);
@@ -1294,7 +1297,7 @@ bool MimoFace::hasActiveAmbientInteraction() const {
 }
 
 void MimoFace::startAmbientAction(uint32_t nowMs) {
-    nextAmbientAtMs_ = 0;
+    ambientScheduled_ = false;
     uint8_t excluded = kAmbientChoiceCount;
     for (uint8_t i = 0; i < kAmbientChoiceCount; ++i) {
         if (kIdleChoices[i] == lastPlayedExpression_) excluded = i;
@@ -1307,6 +1310,7 @@ void MimoFace::startAmbientAction(uint32_t nowMs) {
         lastPlayedExpression_ = choice;
         observingMirrored_ = !observingMirrored_;
         observingStartedMs_ = nowMs;
+        observingActive_ = true;
         return;
     }
     play(choice, nowMs, PlaybackMode::Once, true, kAmbientEntryMs);
@@ -1496,10 +1500,10 @@ void MimoFace::render(uint32_t nowMs) {
         attention.eyeX += microSaccade(nowMs, 17.29f) * 3.8f;
         attention.eyeY += microSaccade(nowMs, 31.73f) * 2.3f;
 
-        if (observingStartedMs_ != 0) {
+        if (observingActive_) {
             const uint32_t observingElapsedMs = nowMs - observingStartedMs_;
             if (observingElapsedMs >= kObservingDurationMs) {
-                observingStartedMs_ = 0;
+                observingActive_ = false;
             } else {
                 const ObservingSample observing = sampleObserving(
                     observingElapsedMs, observingMirrored_);
@@ -1668,23 +1672,24 @@ void MimoFace::update(uint32_t nowMs) {
 
     const bool ambientInteraction = hasActiveAmbientInteraction();
     if (ambientInteraction) {
-        nextAmbientAtMs_ = 0;
-        if (ambientPlaybackActive_ || observingStartedMs_ != 0) {
+        ambientScheduled_ = false;
+        if (ambientPlaybackActive_ || observingActive_) {
             play(baseExpression_, nowMs,
                  spec(baseExpression_).defaultPlaybackMode, false, 180);
         }
     }
     if (chargingAnimationActive_ || ambientInteraction) {
-        nextAmbientAtMs_ = 0;
+        ambientScheduled_ = false;
     } else if (targetExpression_ == ExpressionId::Idle &&
                baseExpression_ == ExpressionId::Idle &&
-               observingStartedMs_ == 0) {
-        if (nextAmbientAtMs_ == 0) {
+               !observingActive_) {
+        if (!ambientScheduled_) {
             // Rest is timed from completion, not the beginning of an action.
             nextAmbientAtMs_ = nowMs +
                 random(kAmbientRestMinMs, kAmbientRestMaxMs + 1);
+            ambientScheduled_ = true;
         } else if (mimoMath::deadlineReached(nowMs, nextAmbientAtMs_) &&
-                   blinkStartedMs_ == 0 && !secondBlinkInProgress_) {
+                   !blinkActive_ && !secondBlinkInProgress_) {
             // Finish any blink already in progress before changing the face.
             startAmbientAction(nowMs);
         }
@@ -1692,7 +1697,7 @@ void MimoFace::update(uint32_t nowMs) {
 
     const uint32_t nowUs = micros();
     const bool frameDue =
-        nextFrameUs_ == 0 || static_cast<int32_t>(nowUs - nextFrameUs_) >= 0;
+        !frameScheduled_ || static_cast<int32_t>(nowUs - nextFrameUs_) >= 0;
     const bool keyframeDue =
         !playbackComplete_ &&
         mimoMath::deadlineReached(nowMs, currentKeyframeEndsAt());
@@ -1706,7 +1711,7 @@ void MimoFace::update(uint32_t nowMs) {
     if (!forceRender_ && !frameDue)
         return;
 
-    if (forceRender_ || nextFrameUs_ == 0) {
+    if (forceRender_ || !frameScheduled_) {
         nextFrameUs_ = nowUs + kFrameIntervalUs;
     } else {
         nextFrameUs_ += kFrameIntervalUs;
@@ -1715,6 +1720,7 @@ void MimoFace::update(uint32_t nowMs) {
             nextFrameUs_ = nowUs + kFrameIntervalUs;
         }
     }
+    frameScheduled_ = true;
     forceRender_ = false;
     render(nowMs);
 }

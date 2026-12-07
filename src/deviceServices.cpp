@@ -41,10 +41,11 @@ void DeviceServices::stopVibration(uint32_t nowMs) {
                                  kVibrationExpanderBusFrequency)) {
         // Keep the stop pending, but do not retry an I2C failure every frame.
         nextVibrationStopAttemptMs_ = nowMs + kVibrationStopRetryMs;
+        vibrationStopRetryScheduled_ = true;
         return;
     }
-    vibrationStopsAtMs_ = 0;
-    nextVibrationStopAttemptMs_ = 0;
+    vibrationActive_ = false;
+    vibrationStopRetryScheduled_ = false;
 }
 
 void DeviceServices::setupPowerButton() {
@@ -116,12 +117,14 @@ void DeviceServices::vibrate(uint8_t strength, uint16_t durationMs) {
         return;
     }
     vibrationStopsAtMs_ = millis() + durationMs;
-    nextVibrationStopAttemptMs_ = 0;
+    vibrationActive_ = true;
+    vibrationStopRetryScheduled_ = false;
 }
 
 void DeviceServices::updateVibration(uint32_t nowMs) {
-    if (mimoMath::deadlineReached(nowMs, vibrationStopsAtMs_) &&
-        (nextVibrationStopAttemptMs_ == 0 ||
+    if (vibrationActive_ &&
+        mimoMath::deadlineReached(nowMs, vibrationStopsAtMs_) &&
+        (!vibrationStopRetryScheduled_ ||
          mimoMath::deadlineReached(nowMs, nextVibrationStopAttemptMs_))) {
         stopVibration(nowMs);
     }
