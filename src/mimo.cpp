@@ -27,6 +27,28 @@ constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // Gray outlines separate the moving rings and sparks in the dizzy effect.
 constexpr uint16_t kEyeEdgeColor = 0x738E;
+
+void waitForDisplayRefresh() {
+    if (M5.getBoard() != m5::board_t::board_M5StopWatch ||
+        !M5.Display.getPanel()->getAutoDisplay())
+        return;
+
+    // M5GFX enables the StopWatch's TE signal on GPIO38 at scanline 466.
+    // The framebuffer flush at endWrite() must start on a fresh rising edge,
+    // rather than racing the panel's scanout at an arbitrary point in a frame.
+    // Bound the wait so a missing signal cannot freeze input or haptic service.
+    constexpr uint8_t kTearEffectPin = 38;
+    constexpr uint32_t kRefreshTimeoutUs = 20000;
+    const uint32_t startedUs = micros();
+    bool wasHigh = digitalRead(kTearEffectPin) == HIGH;
+    while (static_cast<uint32_t>(micros() - startedUs) < kRefreshTimeoutUs) {
+        const bool isHigh = digitalRead(kTearEffectPin) == HIGH;
+        if (isHigh && !wasHigh)
+            return;
+        wasHigh = isHigh;
+    }
+}
+
 constexpr float kTouchTravelX = 70.0f;
 constexpr float kTouchTravelY = 56.0f;
 constexpr float kTiltTravelX = 112.0f;
@@ -1659,6 +1681,7 @@ void MimoFace::render(uint32_t nowMs) {
             drawDizzyLightning(face.right, face.centerX, face.centerY, 1, nowMs);
         }
     }
+    waitForDisplayRefresh();
     M5.Display.endWrite();
 
     previousLeftBounds_ = leftBounds;
