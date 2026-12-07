@@ -785,11 +785,6 @@ float MimoFace::ease(Easing easingMode, float progress) {
         const float inverse = 1.0f - value;
         return 1.0f - inverse * inverse * inverse;
     }
-    if (easingMode == Easing::Spring) {
-        if (value >= 1.0f)
-            return 1.0f;
-        return 1.0f - expf(-6.5f * value) * cosf(10.0f * value);
-    }
     return smootherStep(value);
 }
 
