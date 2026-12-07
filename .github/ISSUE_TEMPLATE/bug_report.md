@@ -1,38 +1,26 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Report a problem with Mimo on the M5Stack StopWatch
 title: ''
 labels: ''
 assignees: ''
 
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+**What happened?**
+Describe the behavior you saw and what you expected instead.
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+**How can we reproduce it?**
+List the steps, including any touch gestures, device movement, charging changes, or serial commands involved.
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+**Device and firmware**
+- StopWatch hardware revision, if known:
+- Mimo commit or release:
+- Power source (battery or USB):
+- Build/upload method and any changes to `platformio.ini`:
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+**Diagnostics**
+Include relevant serial output or build errors. A short video can help with display, gesture, and animation issues.
 
-**Desktop (please complete the following information):**
- - OS: [e.g. iOS]
- - Browser [e.g. chrome, safari]
- - Version [e.g. 22]
-
-**Smartphone (please complete the following information):**
- - Device: [e.g. iPhone6]
- - OS: [e.g. iOS8.1]
- - Browser [e.g. stock browser, safari]
- - Version [e.g. 22]
-
-**Additional context**
-Add any other context about the problem here.
+**Other context**
+Add anything else that might help reproduce the problem.
