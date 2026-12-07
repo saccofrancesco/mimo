@@ -488,29 +488,29 @@ constexpr uint16_t kPlugInReleaseMs = 320;
 
 // Keep this catalog in ExpressionId order so an ID maps to its specification.
 constexpr MimoFace::ExpressionSpec kExpressions[] = {
-    {"IDLE", kIdleFrames, 3, MimoFace::PlaybackMode::Loop, kNaturalBlink,
+    {kIdleFrames, 3, MimoFace::PlaybackMode::Loop, kNaturalBlink,
      kIdleMotion, true},
-    {"LISTENING", kListeningFrames, 4, MimoFace::PlaybackMode::Loop,
+    {kListeningFrames, 4, MimoFace::PlaybackMode::Loop,
      kAttentiveBlink, kListeningMotion, true},
-    {"THINKING", kThinkingFrames, 5, MimoFace::PlaybackMode::Loop,
+    {kThinkingFrames, 5, MimoFace::PlaybackMode::Loop,
      kThoughtfulBlink, kThinkingMotion, true},
-    {"HAPPY", kHappyFrames, 5, MimoFace::PlaybackMode::Once, kExpressiveBlink,
+    {kHappyFrames, 5, MimoFace::PlaybackMode::Once, kExpressiveBlink,
      kHappyMotion, false},
-    {"EXCITED", kExcitedFrames, 6, MimoFace::PlaybackMode::Once,
+    {kExcitedFrames, 6, MimoFace::PlaybackMode::Once,
      kExpressiveBlink, kExcitedMotion, false},
-    {"CURIOUS", kCuriousFrames, 4, MimoFace::PlaybackMode::Once,
+    {kCuriousFrames, 4, MimoFace::PlaybackMode::Once,
      kAttentiveBlink, kCuriousMotion, false},
-    {"CONFUSED", kConfusedFrames, 4, MimoFace::PlaybackMode::Once,
+    {kConfusedFrames, 4, MimoFace::PlaybackMode::Once,
      kFocusedBlink, kConfusedMotion, false},
-    {"ANGRY", kAngryFrames, 4, MimoFace::PlaybackMode::Once, kFocusedBlink,
+    {kAngryFrames, 4, MimoFace::PlaybackMode::Once, kFocusedBlink,
      kAngryMotion, false},
-    {"SURPRISED", kSurprisedFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
+    {kSurprisedFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
      kSurprisedMotion, false},
-    {"SAD", kSadFrames, 4, MimoFace::PlaybackMode::Once, kSoftBlink, kSadMotion,
+    {kSadFrames, 4, MimoFace::PlaybackMode::Once, kSoftBlink, kSadMotion,
      false},
-    {"SLEEPY", kSleepyFrames, 5, MimoFace::PlaybackMode::Once, kNoBlink,
+    {kSleepyFrames, 5, MimoFace::PlaybackMode::Once, kNoBlink,
      kSleepyMotion, false},
-    {"DIZZY", kDizzyFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
+    {kDizzyFrames, 4, MimoFace::PlaybackMode::Once, kNoBlink,
      kDizzyMotion, false},
 };
 
@@ -769,10 +769,6 @@ const MimoFace::ExpressionSpec &MimoFace::spec(ExpressionId expression) {
     return kExpressions[index];
 }
 
-const char *MimoFace::activeName() const {
-    return spec(targetExpression_).name;
-}
-
 float MimoFace::ease(Easing easingMode, float progress) {
     const float value = clamp01(progress);
     // Both curves stay within their poses and stop with zero velocity.
@@ -975,14 +971,6 @@ ExpressionId MimoFace::adjacentExpression(int8_t direction) const {
     if (index <= 0)
         index = lastBrowsableExpression;
     return static_cast<ExpressionId>(index);
-}
-
-void MimoFace::next(uint32_t nowMs, uint16_t firstTransitionMs) {
-    show(adjacentExpression(1), nowMs, true, firstTransitionMs);
-}
-
-void MimoFace::previous(uint32_t nowMs, uint16_t firstTransitionMs) {
-    show(adjacentExpression(-1), nowMs, true, firstTransitionMs);
 }
 
 bool MimoFace::showFromCommand(const String &rawCommand, uint32_t nowMs) {
@@ -1258,14 +1246,6 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
 
 }
 
-void MimoFace::invalidate() {
-    forceRender_ = true;
-    requiresFullClear_ = true;
-    previousLeftBounds_.valid = false;
-    previousRightBounds_.valid = false;
-    nextFrameUs_ = 0;
-}
-
 // Blinks and occasional idle actions add life without requiring user input.
 void MimoFace::scheduleNextBlink(uint32_t nowMs, bool useInitialDelay) {
     const BlinkSettings &blink = spec(targetExpression_).blink;
@@ -1355,7 +1335,7 @@ void MimoFace::startAmbientAction(uint32_t nowMs) {
 }
 
 // Drawing helpers rasterize eyes and status without owning the expression
-// timeline. render() clears old regions, or all pixels after invalidate().
+// timeline. render() clears old regions, or all pixels on the first frame.
 void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
                        float blink) {
     const float cx = centerX + eye.x;
