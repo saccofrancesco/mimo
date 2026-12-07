@@ -149,8 +149,6 @@ class MimoFace {
     static EyePose interpolateEye(const EyePose &from, const EyePose &to,
                                   float amount);
     static float ease(Easing easing, float progress);
-    static DirtyRect mergeRects(const DirtyRect &first,
-                                const DirtyRect &second);
 
     ExpressionId adjacentExpression(int8_t direction) const;
     void startKeyframe(uint8_t index, uint32_t nowMs,
