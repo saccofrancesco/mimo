@@ -14,6 +14,7 @@ constexpr uint32_t kBrightnessIdleTimeoutMs = 60000;
 constexpr uint32_t kBrightnessFadeDurationMs = 3000;
 constexpr uint8_t kMaximumDisplayBrightness = 255;
 constexpr uint8_t kIdleDisplayBrightness = 112;
+constexpr uint32_t kVibrationStopRetryMs = 50;
 } // namespace
 
 void DeviceServices::begin() {
@@ -30,14 +31,20 @@ void DeviceServices::update(uint32_t nowMs) {
     updateVibration(nowMs);
 }
 
-void DeviceServices::stopVibration() {
+void DeviceServices::stopVibration(uint32_t nowMs) {
     if (!vibrationReady_)
         return;
     const uint8_t pwmData[2] = {0, 0x80};
-    M5.In_I2C.writeRegister(kVibrationExpanderAddress,
-                            kVibrationPwmRegister, pwmData, sizeof(pwmData),
-                            kVibrationExpanderBusFrequency);
+    if (!M5.In_I2C.writeRegister(kVibrationExpanderAddress,
+                                 kVibrationPwmRegister, pwmData,
+                                 sizeof(pwmData),
+                                 kVibrationExpanderBusFrequency)) {
+        // Keep the stop pending, but do not retry an I2C failure every frame.
+        nextVibrationStopAttemptMs_ = nowMs + kVibrationStopRetryMs;
+        return;
+    }
     vibrationStopsAtMs_ = 0;
+    nextVibrationStopAttemptMs_ = 0;
 }
 
 void DeviceServices::setupPowerButton() {
@@ -109,11 +116,15 @@ void DeviceServices::vibrate(uint8_t strength, uint16_t durationMs) {
         return;
     }
     vibrationStopsAtMs_ = millis() + durationMs;
+    nextVibrationStopAttemptMs_ = 0;
 }
 
 void DeviceServices::updateVibration(uint32_t nowMs) {
-    if (mimoMath::deadlineReached(nowMs, vibrationStopsAtMs_))
-        stopVibration();
+    if (mimoMath::deadlineReached(nowMs, vibrationStopsAtMs_) &&
+        (nextVibrationStopAttemptMs_ == 0 ||
+         mimoMath::deadlineReached(nowMs, nextVibrationStopAttemptMs_))) {
+        stopVibration(nowMs);
+    }
 }
 
 void DeviceServices::setupVibration() {
@@ -122,7 +133,10 @@ void DeviceServices::setupVibration() {
                                  M5IOE1_I2C_FREQ_100K);
     vibrationReady_ = error == M5IOE1_OK;
     if (vibrationReady_) {
-        vibrationExpander_.setPwmFrequency(200);
+        vibrationReady_ =
+            vibrationExpander_.setPwmFrequency(200) == M5IOE1_OK;
+    }
+    if (vibrationReady_) {
         // Configure the PWM pin once through the verified driver. Runtime
         // haptics then need only one two-byte register write instead of a
         // write/readback/ GPIO-mode sequence that can stall an animation frame.
