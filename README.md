@@ -37,7 +37,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 ## 💡 Why Mimo Stands Out
 
 - **A face with personality** – Twelve expressions, blinking, ambient attention, and smooth transitions bring Mimo to life.
-- **Made for the StopWatch** – Uses its round AMOLED display, touchscreen, buttons, IMU, USB power detection, and vibration motor. Wear it with the USB port and lanyard hole at the top.
+- **Made for the StopWatch** – Uses its round AMOLED display, touchscreen, IMU, USB power detection, and vibration motor. Wear it with the USB port and lanyard hole at the top.
 - **Interactive by design** – Touch, gestures, tilt, and shakes each give Mimo a different way to respond.
 - **Built with C++ and PlatformIO** – A small firmware project using M5Stack's device libraries.
 
@@ -96,7 +96,9 @@ pio device monitor --port <PORT> --baud 115200
 
 On macOS, the port usually looks like `/dev/cu.usbmodem...`; on Windows, it looks like `COMx`.
 
-The PlatformIO environment uses the generic `esp32s3box` board profile. `BOARD_ID=30` identifies the physical M5Stack StopWatch to M5Unified and is required for its display initialization.
+The PlatformIO environment uses the generic `esp32s3box` board profile. The pinned M5GFX library detects the StopWatch during display initialization; this project does not set a `BOARD_ID` build flag. The 16 MB partition layout is selected in `platformio.ini`.
+
+With the PlatformIO VS Code extension, IntelliSense and debug settings are generated locally. Those settings contain machine-specific paths and are ignored by Git.
 
 If the board does not start after upload, enter download mode by connecting it over USB and holding the power/reset button until the internal green LED lights or blinks, then release it and retry the upload. See the [official StopWatch documentation](https://docs.m5stack.com/en/core/StopWatch).
 
