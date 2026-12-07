@@ -30,7 +30,7 @@ void setup() {
         M5.Display.fillScreen(TFT_BLACK);
         M5.Display.setTextColor(TFT_RED, TFT_BLACK);
         M5.Display.setTextDatum(middle_center);
-        M5.Display.drawString("Avatar buffer failed", M5.Display.width() / 2,
+        M5.Display.drawString("Display unavailable", M5.Display.width() / 2,
                               M5.Display.height() / 2);
     }
 }
