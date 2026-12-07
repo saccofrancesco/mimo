@@ -861,14 +861,6 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     const ExpressionSpec &expressionSpec = spec(expression);
     const uint16_t entryMs = firstTransitionMs ? firstTransitionMs :
         std::max(kExpressionEntryMs, expressionSpec.keyframes[0].transitionMs);
-    expressionEndsAtMs_ = 0;
-    if (returnToBase_) {
-        expressionEndsAtMs_ = nowMs + entryMs + expressionSpec.keyframes[0].holdMs;
-        for (uint8_t index = 1; index < expressionSpec.keyframeCount; ++index) {
-            expressionEndsAtMs_ += expressionSpec.keyframes[index].transitionMs +
-                                   expressionSpec.keyframes[index].holdMs;
-        }
-    }
     scheduleNextBlink(nowMs, true);
     startKeyframe(0, nowMs, entryMs);
     if (previousLeftBounds_.valid) {
@@ -909,15 +901,33 @@ void MimoFace::sampleCurrentPose(uint32_t nowMs) {
     }
 }
 
+uint32_t MimoFace::currentKeyframeEndsAt() const {
+    const Keyframe &keyframe =
+        spec(targetExpression_).keyframes[activeKeyframeIndex_];
+    return transitionStartedMs_ + transitionDurationMs_ + keyframe.holdMs;
+}
+
+uint32_t MimoFace::remainingPlaybackMs(uint32_t nowMs) const {
+    // Keyframes start when update() advances them, so use the current start
+    // time instead of predicting the entire playback at its initial request.
+    int32_t remainingMs =
+        static_cast<int32_t>(currentKeyframeEndsAt() - nowMs);
+    remainingMs = std::max<int32_t>(0, remainingMs);
+    const ExpressionSpec &expression = spec(targetExpression_);
+    for (uint8_t index = activeKeyframeIndex_ + 1;
+         index < expression.keyframeCount; ++index) {
+        const Keyframe &keyframe = expression.keyframes[index];
+        remainingMs += keyframe.transitionMs + keyframe.holdMs;
+    }
+    return static_cast<uint32_t>(remainingMs);
+}
+
 void MimoFace::advanceTimeline(uint32_t nowMs) {
     if (playbackComplete_)
         return;
 
     const ExpressionSpec &expression = spec(targetExpression_);
-    const Keyframe &keyframe = expression.keyframes[activeKeyframeIndex_];
-    const uint32_t keyframeEndsAt =
-        transitionStartedMs_ + transitionDurationMs_ + keyframe.holdMs;
-    if (!mimoMath::deadlineReached(nowMs, keyframeEndsAt))
+    if (!mimoMath::deadlineReached(nowMs, currentKeyframeEndsAt()))
         return;
 
     const int nextIndex =
@@ -1455,9 +1465,8 @@ void MimoFace::render(uint32_t nowMs) {
             (nowMs - expressionStartedMs_) /
             static_cast<float>(std::max<uint16_t>(
                 1, expression.motion.blendInMs)));
-        if (returnToBase_ && expressionEndsAtMs_ != 0) {
-            const int32_t remainingMs =
-                static_cast<int32_t>(expressionEndsAtMs_ - nowMs);
+        if (returnToBase_) {
+            const uint32_t remainingMs = remainingPlaybackMs(nowMs);
             emotionBlend *= smootherStep(remainingMs /
                                          static_cast<float>(std::max<uint16_t>(
                                              1, expression.motion.blendOutMs)));
@@ -1684,12 +1693,9 @@ void MimoFace::update(uint32_t nowMs) {
     const uint32_t nowUs = micros();
     const bool frameDue =
         nextFrameUs_ == 0 || static_cast<int32_t>(nowUs - nextFrameUs_) >= 0;
-    const ExpressionSpec &expression = spec(targetExpression_);
-    const Keyframe &keyframe = expression.keyframes[activeKeyframeIndex_];
-    const uint32_t keyframeEndsAt =
-        transitionStartedMs_ + transitionDurationMs_ + keyframe.holdMs;
     const bool keyframeDue =
-        !playbackComplete_ && mimoMath::deadlineReached(nowMs, keyframeEndsAt);
+        !playbackComplete_ &&
+        mimoMath::deadlineReached(nowMs, currentKeyframeEndsAt());
     if (!forceRender_ && !frameDue && !keyframeDue)
         return;
 
