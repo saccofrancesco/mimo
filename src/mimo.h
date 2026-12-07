@@ -87,7 +87,6 @@ class MimoFace {
     };
 
     struct ExpressionSpec {
-        const char *name;
         const Keyframe *keyframes;
         uint8_t keyframeCount;
         PlaybackMode defaultPlaybackMode;
@@ -103,8 +102,6 @@ class MimoFace {
               uint16_t firstTransitionMs = 0);
     void play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
               bool returnToBase = false, uint16_t firstTransitionMs = 0);
-    void next(uint32_t nowMs, uint16_t firstTransitionMs = 0);
-    void previous(uint32_t nowMs, uint16_t firstTransitionMs = 0);
     bool showFromCommand(const String &command, uint32_t nowMs);
 
     // Interactive offsets are targets; update() eases the visible pose to them.
@@ -120,12 +117,9 @@ class MimoFace {
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
 
     void reactToPowerConnection(uint32_t nowMs);
-    void invalidate();
 
     ExpressionId activeExpression() const { return targetExpression_; }
     ExpressionId baseExpression() const { return baseExpression_; }
-    const char *activeName() const;
-    bool ready() const { return ready_; }
 
   private:
     // Track the affected pixels so animation clears only the previous drawing.
