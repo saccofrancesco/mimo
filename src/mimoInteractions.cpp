@@ -4,6 +4,7 @@
 
 #include "deviceServices.h"
 #include "mimo.h"
+#include "mimoConfig.h"
 #include "mimoMath.h"
 
 #include <M5Unified.h>
@@ -26,7 +27,6 @@ constexpr uint8_t kPowerStateDebounceSamples = 3;
 constexpr uint16_t kImuCalibrationSamples = 30;
 constexpr int16_t kExternalPowerMinimumMv = 4000;
 constexpr int16_t kGestureDirectionLockPx = 12;
-constexpr int16_t kGestureCommitPx = 52;
 constexpr uint16_t kSwipeTransitionMs = 160;
 } // namespace
 
@@ -114,7 +114,8 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
             const int8_t direction = deltaX > 0 ? -1 : 1;
             face_.setSwipeOffset(deltaX, 0.0f,
                                  gestureCommitted_ ? 0 : direction);
-            if (!gestureCommitted_ && abs(deltaX) >= kGestureCommitPx) {
+            if (!gestureCommitted_ &&
+                abs(deltaX) >= mimoConfig::kGestureCommitPx) {
                 face_.commitSwipe(direction, nowMs, kSwipeTransitionMs);
                 gestureCommitted_ = true;
                 device_.vibrate(125, 35);
@@ -125,7 +126,8 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
         if (gestureAxis_ == GestureAxis::Vertical) {
             face_.releaseTouch();
             face_.setSwipeOffset(0.0f, deltaY, 0);
-            if (!gestureCommitted_ && abs(deltaY) >= kGestureCommitPx) {
+            if (!gestureCommitted_ &&
+                abs(deltaY) >= mimoConfig::kGestureCommitPx) {
                 triggerExpression(deltaY > 0 ? ExpressionId::Sleepy
                                              : ExpressionId::Surprised,
                                   nowMs, kSwipeTransitionMs);
