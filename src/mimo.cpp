@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace {
 
@@ -1343,8 +1344,31 @@ void MimoFace::startAmbientAction(uint32_t nowMs) {
 
 // Drawing helpers rasterize eyes and status without owning the expression
 // timeline. render() clears old regions, or all pixels on the first frame.
-void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
-                       float blink) {
+bool MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
+                       float blink, int8_t side, uint32_t nowMs,
+                       float dizzyStrength, bool physicalCopy) {
+    const DirtyRect bounds = eyeBounds(eye, centerX, centerY, blink);
+    const size_t pixelCount =
+        static_cast<size_t>(bounds.width) * bounds.height;
+    if (pixelCount > eyePixelCapacity_) {
+        const size_t byteCount = pixelCount * sizeof(uint16_t);
+        uint16_t *pixels = static_cast<uint16_t *>(heap_caps_malloc(
+            byteCount, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        if (!pixels)
+            pixels = static_cast<uint16_t *>(
+                heap_caps_malloc(byteCount, MALLOC_CAP_8BIT));
+        if (pixels) {
+            eyePixels_.reset(pixels);
+            eyePixelCapacity_ = pixelCount;
+        }
+    }
+    const bool buffered = bounds.width > 0 && bounds.height > 0 &&
+                          pixelCount <= eyePixelCapacity_;
+    if (buffered)
+        memset(eyePixels_.get(), 0, pixelCount * sizeof(uint16_t));
+    else if (physicalCopy)
+        M5.Display.setRotation(2);
+
     const float cx = centerX + eye.x;
     const float cy = centerY + eye.y;
     const float rx = std::max(2.0f, eye.width * 0.5f);
@@ -1360,6 +1384,8 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
     const int first = static_cast<int>(ceilf(cx - rx));
     const int last = static_cast<int>(floorf(cx + rx));
     for (int x = first; x <= last; ++x) {
+        if (buffered && (x < bounds.x || x >= bounds.x + bounds.width))
+            continue;
         const float u = (x - cx) / rx;
         const float arc = sqrtf(std::max(0.0f, 1.0f - u * u));
         const float spine = cy + slope * (x - cx) + bend * (u * u - 0.4f);
@@ -1370,7 +1396,30 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
         const int y1 = static_cast<int>(floorf(bottom));
         if (y1 < y0)
             continue;
-        M5.Display.drawFastVLine(x, y0, y1 - y0 + 1, kEyeColor);
+        if (buffered) {
+            const int clippedTop = std::max(y0, static_cast<int>(bounds.y));
+            const int clippedBottom =
+                std::min(y1, static_cast<int>(bounds.y + bounds.height - 1));
+            if (clippedTop <= clippedBottom) {
+                const int pixelX = physicalCopy
+                                       ? bounds.width - 1 - (x - bounds.x)
+                                       : x - bounds.x;
+                const int pixelY = physicalCopy
+                                       ? bounds.height - 1 -
+                                             (clippedTop - bounds.y)
+                                       : clippedTop - bounds.y;
+                uint16_t *pixel = eyePixels_.get() +
+                    static_cast<size_t>(pixelY) * bounds.width + pixelX;
+                const int step = physicalCopy ? -bounds.width : bounds.width;
+                for (int y = clippedTop; y <= clippedBottom; ++y) {
+                    *pixel = kEyeColor;
+                    if (y != clippedBottom)
+                        pixel += step;
+                }
+            }
+        } else {
+            M5.Display.writeFastVLine(x, y0, y1 - y0 + 1, kEyeColor);
+        }
         const float dx = u - pupilX;
         if (fabsf(dx) < pupilRadius) {
             const float chord = sqrtf(pupilRadius * pupilRadius - dx * dx);
@@ -1378,16 +1427,92 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
                 ceilf(spine + (pupilY - chord) * ry)));
             const int darkBottom = std::min(y1, static_cast<int>(
                 floorf(spine + (pupilY + chord) * ry)));
-            if (darkTop <= darkBottom)
-                M5.Display.drawFastVLine(x, darkTop, darkBottom - darkTop + 1,
-                                         kBackground);
+            if (darkTop <= darkBottom) {
+                if (buffered) {
+                    const int clippedTop =
+                        std::max(darkTop, static_cast<int>(bounds.y));
+                    const int clippedBottom = std::min(
+                        darkBottom,
+                        static_cast<int>(bounds.y + bounds.height - 1));
+                    if (clippedTop <= clippedBottom) {
+                        const int pixelX = physicalCopy
+                                               ? bounds.width - 1 -
+                                                     (x - bounds.x)
+                                               : x - bounds.x;
+                        const int pixelY = physicalCopy
+                                               ? bounds.height - 1 -
+                                                     (clippedTop - bounds.y)
+                                               : clippedTop - bounds.y;
+                        uint16_t *pixel = eyePixels_.get() +
+                            static_cast<size_t>(pixelY) * bounds.width +
+                            pixelX;
+                        const int step =
+                            physicalCopy ? -bounds.width : bounds.width;
+                        for (int y = clippedTop; y <= clippedBottom; ++y) {
+                            *pixel = kBackground;
+                            if (y != clippedBottom)
+                                pixel += step;
+                        }
+                    }
+                } else {
+                    M5.Display.writeFastVLine(x, darkTop,
+                                              darkBottom - darkTop + 1,
+                                              kBackground);
+                }
+            }
         }
+    }
+    if (buffered) {
+        if (dizzyStrength > 0)
+            drawDizzyEyePattern(eye, centerX, centerY, side, nowMs,
+                                dizzyStrength, &bounds, physicalCopy);
+        const int pushX = physicalCopy
+                              ? M5.Display.width() - bounds.x - bounds.width
+                              : bounds.x;
+        const int pushY = physicalCopy
+                              ? M5.Display.height() - bounds.y - bounds.height
+                              : bounds.y;
+        M5.Display.pushImage(pushX, pushY, bounds.width, bounds.height,
+                             eyePixels_.get());
+    } else {
+        if (physicalCopy)
+            M5.Display.setRotation(0);
+    }
+    return buffered;
+}
+
+void MimoFace::fillCircleInEyeBuffer(const DirtyRect &bounds, int centerX,
+                                     int centerY, int radius, uint16_t color,
+                                     bool physicalCopy) {
+    const int firstY = std::max<int>(bounds.y, centerY - radius);
+    const int lastY = std::min<int>(bounds.y + bounds.height - 1,
+                                    centerY + radius);
+    for (int y = firstY; y <= lastY; ++y) {
+        const int offsetY = y - centerY;
+        const int halfWidth = static_cast<int>(sqrtf(
+            static_cast<float>(radius * radius - offsetY * offsetY)));
+        const int firstX = std::max<int>(bounds.x, centerX - halfWidth);
+        const int lastX = std::min<int>(bounds.x + bounds.width - 1,
+                                        centerX + halfWidth);
+        if (firstX > lastX)
+            continue;
+        const int pixelY = physicalCopy
+                               ? bounds.height - 1 - (y - bounds.y)
+                               : y - bounds.y;
+        const int pixelX = physicalCopy
+                               ? bounds.width - 1 - (lastX - bounds.x)
+                               : firstX - bounds.x;
+        uint16_t *row = eyePixels_.get() +
+            static_cast<size_t>(pixelY) * bounds.width + pixelX;
+        std::fill_n(row, lastX - firstX + 1, color);
     }
 }
 
 void MimoFace::drawDizzyEyePattern(const EyePose &eye, float centerX,
                                    float centerY, int8_t side, uint32_t nowMs,
-                                   float strength) {
+                                   float strength,
+                                   const DirtyRect *bufferBounds,
+                                   bool physicalCopy) {
     const float eyeX = centerX + eye.x;
     const float eyeY = centerY + eye.y;
     const float radius = std::min(eye.width, eye.height) * 0.5f * strength;
@@ -1411,19 +1536,23 @@ void MimoFace::drawDizzyEyePattern(const EyePose &eye, float centerX,
         const int layerY = lroundf(eyeY + sinf(layerPhase) * orbit);
         const int layerRadius = std::max(
             2, static_cast<int>(lroundf(radius * kRadiusScale[index])));
-        M5.Display.fillCircle(layerX, layerY, layerRadius + 1, kEyeEdgeColor);
-        M5.Display.fillCircle(layerX, layerY, layerRadius, kColors[index]);
+        if (bufferBounds) {
+            fillCircleInEyeBuffer(*bufferBounds, layerX, layerY,
+                                  layerRadius + 1, kEyeEdgeColor,
+                                  physicalCopy);
+            fillCircleInEyeBuffer(*bufferBounds, layerX, layerY,
+                                  layerRadius, kColors[index], physicalCopy);
+        } else {
+            M5.Display.fillCircle(layerX, layerY, layerRadius + 1,
+                                  kEyeEdgeColor);
+            M5.Display.fillCircle(layerX, layerY, layerRadius,
+                                  kColors[index]);
+        }
     }
 }
 
 void MimoFace::drawDizzyLightning(const EyePose &eye, float centerX,
-                                  float centerY, int8_t side, uint32_t nowMs) {
-    const uint8_t periodSlots = shakeIntensity_ > 0.55f ? 7 : 12;
-    const uint8_t sideOffset = side > 0 ? periodSlots / 2 : 0;
-    const uint8_t slot = (nowMs / 85 + sideOffset) % periodSlots;
-    if (slot > 1)
-        return;
-
+                                  float centerY, int8_t side) {
     const float eyeX = centerX + eye.x;
     const float eyeY = centerY + eye.y;
     const float radius = std::max(eye.width, eye.height) * 0.5f;
@@ -1475,7 +1604,41 @@ MimoFace::DirtyRect MimoFace::eyeBounds(const EyePose &eye, float centerX,
 void MimoFace::clearDirtyRect(const DirtyRect &rect) {
     if (!rect.valid || rect.width <= 0 || rect.height <= 0)
         return;
-    M5.Display.fillRect(rect.x, rect.y, rect.width, rect.height, kBackground);
+    M5.Display.writeFillRect(rect.x, rect.y, rect.width, rect.height,
+                             kBackground);
+}
+
+void MimoFace::clearUncoveredPrevious(const DirtyRect &previous,
+                                      const DirtyRect &current) {
+    if (!previous.valid || previous.width <= 0 || previous.height <= 0)
+        return;
+    if (!current.valid || current.width <= 0 || current.height <= 0) {
+        clearDirtyRect(previous);
+        return;
+    }
+
+    const int left = std::max<int>(previous.x, current.x);
+    const int top = std::max<int>(previous.y, current.y);
+    const int right = std::min<int>(previous.x + previous.width,
+                                    current.x + current.width);
+    const int bottom = std::min<int>(previous.y + previous.height,
+                                     current.y + current.height);
+    if (left >= right || top >= bottom) {
+        clearDirtyRect(previous);
+        return;
+    }
+
+    clearDirtyRect({previous.x, previous.y, previous.width,
+                    static_cast<int16_t>(top - previous.y), true});
+    clearDirtyRect({previous.x, static_cast<int16_t>(bottom), previous.width,
+                    static_cast<int16_t>(previous.y + previous.height - bottom),
+                    true});
+    clearDirtyRect({previous.x, static_cast<int16_t>(top),
+                    static_cast<int16_t>(left - previous.x),
+                    static_cast<int16_t>(bottom - top), true});
+    clearDirtyRect({static_cast<int16_t>(right), static_cast<int16_t>(top),
+                    static_cast<int16_t>(previous.x + previous.width - right),
+                    static_cast<int16_t>(bottom - top), true});
 }
 
 // Compose the current keyframe, ambient motion, and input offsets, then draw.
@@ -1644,7 +1807,15 @@ void MimoFace::render(uint32_t nowMs) {
     const DisplayedFace &face = displayed_;
     DirtyRect leftBounds = eyeBounds(face.left, face.centerX, face.centerY, face.blink);
     DirtyRect rightBounds = eyeBounds(face.right, face.centerX, face.centerY, face.blink);
-    if (face.dizzy > 0) {
+    const DirtyRect leftEyeBounds = leftBounds;
+    const DirtyRect rightEyeBounds = rightBounds;
+    const uint8_t lightningPeriodSlots = shakeIntensity_ > 0.55f ? 7 : 12;
+    const bool leftLightning = face.dizzy >= 1.0f &&
+        (nowMs / 85) % lightningPeriodSlots <= 1;
+    const bool rightLightning = face.dizzy >= 1.0f &&
+        (nowMs / 85 + lightningPeriodSlots / 2) %
+            lightningPeriodSlots <= 1;
+    if (leftLightning || rightLightning) {
         const auto expandForLightning = [width, height](DirtyRect &bounds) {
             constexpr int kEffectPadding = 28;
             const int left = std::max(0, bounds.x - kEffectPadding);
@@ -1657,31 +1828,61 @@ void MimoFace::render(uint32_t nowMs) {
                       static_cast<int16_t>(right - left),
                       static_cast<int16_t>(bottom - top), true};
         };
-        expandForLightning(leftBounds);
-        expandForLightning(rightBounds);
+        if (leftLightning)
+            expandForLightning(leftBounds);
+        if (rightLightning)
+            expandForLightning(rightBounds);
     }
+
+    const size_t leftPixels =
+        static_cast<size_t>(leftEyeBounds.width) * leftEyeBounds.height;
+    const size_t rightPixels =
+        static_cast<size_t>(rightEyeBounds.width) * rightEyeBounds.height;
+    const bool bufferedEyesReady =
+        eyePixels_ &&
+        eyePixelCapacity_ >= std::max(leftPixels, rightPixels);
 
     M5.Display.startWrite();
     if (requiresFullClear_) {
         M5.Display.fillScreen(kBackground);
         requiresFullClear_ = false;
+    } else if (bufferedEyesReady) {
+        // The buffered eye image writes black over its whole current bounds.
+        // Clear only old pixels outside those bounds before drawing either eye.
+        clearUncoveredPrevious(previousLeftBounds_, leftEyeBounds);
+        clearUncoveredPrevious(previousRightBounds_, rightEyeBounds);
     } else {
-        // Only pixels drawn in the last frame need erasing. New positions are
-        // already black and both eyes are redrawn after these clears.
+        // The direct-draw fallback does not overwrite its whole bounds.
         clearDirtyRect(previousLeftBounds_);
         clearDirtyRect(previousRightBounds_);
     }
-    drawEye(face.left, face.centerX, face.centerY, face.blink);
-    drawEye(face.right, face.centerX, face.centerY, face.blink);
+    // Copy eye pixels in panel orientation to use the framebuffer's fast
+    // row-copy path, then restore rotation for effects and touch coordinates.
+    const bool physicalCopy =
+        M5.getBoard() == m5::board_t::board_M5StopWatch &&
+        M5.Display.getPanel()->getAutoDisplay() &&
+        M5.Display.getRotation() == 2;
+    if (physicalCopy)
+        M5.Display.setRotation(0);
+    const bool leftBuffered = drawEye(face.left, face.centerX, face.centerY,
+                                      face.blink, -1, nowMs, face.dizzy,
+                                      physicalCopy);
+    const bool rightBuffered = drawEye(face.right, face.centerX, face.centerY,
+                                       face.blink, 1, nowMs, face.dizzy,
+                                       physicalCopy);
+    if (physicalCopy)
+        M5.Display.setRotation(2);
     if (face.dizzy > 0) {
-        drawDizzyEyePattern(face.left, face.centerX, face.centerY, -1,
-                            nowMs, face.dizzy);
-        drawDizzyEyePattern(face.right, face.centerX, face.centerY, 1,
-                            nowMs, face.dizzy);
-        if (face.dizzy >= 1.0f) {
-            drawDizzyLightning(face.left, face.centerX, face.centerY, -1, nowMs);
-            drawDizzyLightning(face.right, face.centerX, face.centerY, 1, nowMs);
-        }
+        if (!leftBuffered)
+            drawDizzyEyePattern(face.left, face.centerX, face.centerY, -1,
+                                nowMs, face.dizzy, nullptr, false);
+        if (!rightBuffered)
+            drawDizzyEyePattern(face.right, face.centerX, face.centerY, 1,
+                                nowMs, face.dizzy, nullptr, false);
+        if (leftLightning)
+            drawDizzyLightning(face.left, face.centerX, face.centerY, -1);
+        if (rightLightning)
+            drawDizzyLightning(face.right, face.centerX, face.centerY, 1);
     }
     waitForDisplayRefresh();
     M5.Display.endWrite();
