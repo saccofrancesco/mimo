@@ -42,6 +42,6 @@ void loop() {
     interactions.update(nowMs);
     mimoFace.update(nowMs);
 
-    // A short yield preserves responsive buttons without slowing face frames.
-    delay(1);
+    // Let other FreeRTOS tasks run without adding a full tick to each frame.
+    delay(0);
 }
