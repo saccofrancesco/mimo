@@ -181,6 +181,8 @@ class MimoFace {
     bool ready_ = false;
     bool forceRender_ = true;
     bool requiresFullClear_ = true;
+    uint32_t drawFpsWindowStartMs_ = 0;
+    uint32_t drawFrameCount_ = 0;
     // Capture the composed frame, including gaze, tilt and eyelid closure.
     // These are screen coordinates, after projection and display scaling.
     struct DisplayedFace {
