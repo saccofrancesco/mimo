@@ -3,6 +3,8 @@
 #pragma once
 
 #include <M5Unified.h>
+#include <esp_heap_caps.h>
+#include <memory>
 
 #include "ambientSelection.h"
 
@@ -167,20 +169,32 @@ class MimoFace {
     void updateInteraction(uint32_t nowMs);
     Pose chargingPose(const Pose &underlying, uint32_t nowMs);
     void render(uint32_t nowMs);
-    void drawEye(const EyePose &eye, float centerX, float centerY, float blink);
+    bool drawEye(const EyePose &eye, float centerX, float centerY, float blink,
+                 int8_t side, uint32_t nowMs, float dizzyStrength,
+                 bool physicalCopy);
     void drawDizzyEyePattern(const EyePose &eye, float centerX, float centerY,
-                             int8_t side, uint32_t nowMs, float strength);
+                             int8_t side, uint32_t nowMs, float strength,
+                             const DirtyRect *bufferBounds,
+                             bool physicalCopy);
+    void fillCircleInEyeBuffer(const DirtyRect &bounds, int centerX,
+                               int centerY, int radius, uint16_t color,
+                               bool physicalCopy);
     void drawDizzyLightning(const EyePose &eye, float centerX, float centerY,
-                            int8_t side, uint32_t nowMs);
+                            int8_t side);
     DirtyRect eyeBounds(const EyePose &eye, float centerX, float centerY,
                         float blink) const;
     void clearDirtyRect(const DirtyRect &rect);
+    void clearUncoveredPrevious(const DirtyRect &previous,
+                                const DirtyRect &current);
     float blinkScale(uint32_t nowMs);
 
     // Playback state describes the target expression and current keyframe.
     bool ready_ = false;
     bool forceRender_ = true;
     bool requiresFullClear_ = true;
+    std::unique_ptr<uint16_t, void (*)(void *)> eyePixels_{nullptr,
+                                                         heap_caps_free};
+    size_t eyePixelCapacity_ = 0;
     uint32_t drawFpsWindowStartMs_ = 0;
     uint32_t drawFrameCount_ = 0;
     // Capture the composed frame, including gaze, tilt and eyelid closure.
