@@ -775,6 +775,8 @@ bool MimoFace::begin() {
     fromPose_ = currentPose_;
     targetPose_ = currentPose_;
     const uint32_t nowMs = millis();
+    drawFpsWindowStartMs_ = nowMs;
+    drawFrameCount_ = 0;
     expressionStartedMs_ = nowMs;
     startKeyframe(0, nowMs);
     scheduleNextBlink(nowMs, true);
@@ -1746,4 +1748,15 @@ void MimoFace::update(uint32_t nowMs) {
     frameScheduled_ = true;
     forceRender_ = false;
     render(nowMs);
+
+    ++drawFrameCount_;
+    const uint32_t elapsedMs = nowMs - drawFpsWindowStartMs_;
+    if (elapsedMs >= 5000) {
+        const uint32_t fpsTenths = drawFrameCount_ * 10000UL / elapsedMs;
+        Serial.printf("Mimo draw FPS: %lu.%lu\n",
+                      static_cast<unsigned long>(fpsTenths / 10),
+                      static_cast<unsigned long>(fpsTenths % 10));
+        drawFrameCount_ = 0;
+        drawFpsWindowStartMs_ = nowMs;
+    }
 }
