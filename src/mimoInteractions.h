@@ -18,7 +18,7 @@ class MimoInteractions {
     void update(uint32_t nowMs);
 
   private:
-    enum class GestureAxis : uint8_t { None, Horizontal, Vertical };
+    enum class Gesture : uint8_t { None, Horizontal, Vertical, Peek };
 
     void resetShakeSequence();
     void handleChargingState(uint32_t nowMs);
@@ -61,7 +61,7 @@ class MimoInteractions {
     uint8_t serialCommandLength_ = 0;
     bool discardingSerialLine_ = false;
 
-    // Touch gestures lock to one axis until the finger is released.
-    GestureAxis gestureAxis_ = GestureAxis::None;
+    // Touch gestures keep ownership until the finger is released.
+    Gesture gesture_ = Gesture::None;
     bool gestureCommitted_ = false;
 };
