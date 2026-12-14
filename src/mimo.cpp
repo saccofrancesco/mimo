@@ -866,6 +866,8 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     if (!ready_)
         return;
 
+    fingerSearchActive_ = false;
+
     // An input may interrupt between frames; start from the live pose.
     sampleCurrentPose(nowMs);
 
@@ -1061,6 +1063,7 @@ bool MimoFace::showFromCommand(const String &rawCommand, uint32_t nowMs) {
 // Hit-test the eyes where the last frame actually drew them. Keep the hit
 // eye for the whole press, even after it has moved away from the finger.
 bool MimoFace::beginPeek(int16_t screenX, int16_t screenY) {
+    fingerSearchActive_ = false;
     if (!previousLeftBounds_.valid || chargingAnimationActive_)
         return false;
     const auto covers = [&](const EyePose &eye) {
@@ -1091,11 +1094,32 @@ void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
     touchTargetX_ = normalizedX * kTouchTravelX;
     touchTargetY_ = normalizedY * kTouchTravelY;
     touchActive_ = true;
+    fingerSearchActive_ = false;
 }
 
 void MimoFace::releaseTouch() {
     touchActive_ = false;
     peekEye_ = 0;
+}
+
+void MimoFace::reactToFingerRelease(int16_t screenX, int16_t screenY,
+                                   float directionX, float directionY,
+                                   uint32_t nowMs) {
+    if (!ready_ || chargingAnimationActive_ || shakeIntensityTarget_ > 0.35f)
+        return;
+
+    // Reuse touch normalization even for a short, uncommitted swipe.
+    setTouchTarget(screenX, screenY);
+    releaseTouch();
+    fingerReleaseX_ = touchTargetX_;
+    fingerReleaseY_ = touchTargetY_;
+    fingerOvershootX_ = fingerReleaseX_ + directionX * 32.0f;
+    fingerOvershootY_ = fingerReleaseY_ + directionY * 26.0f;
+    fingerSearchStartedMs_ = nowMs;
+    fingerSearchActive_ = true;
+    ambientScheduled_ = false;
+    observingActive_ = false;
+    forceRender_ = true;
 }
 
 void MimoFace::setSwipeOffset(float screenDeltaX, float screenDeltaY,
@@ -1146,6 +1170,8 @@ void MimoFace::setTiltTarget(float normalizedX, float normalizedY,
 void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
                               float intensity) {
     shakeIntensityTarget_ = clamp01(intensity);
+    if (shakeIntensityTarget_ > 0.35f)
+        fingerSearchActive_ = false;
     shakeTargetX_ = mimoMath::clampSigned(normalizedX) *
                     kShakeTravelX * shakeIntensityTarget_;
     shakeTargetY_ = mimoMath::clampSigned(normalizedY) *
@@ -1155,6 +1181,7 @@ void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
 void MimoFace::reactToPowerConnection(uint32_t nowMs) {
     if (!ready_)
         return;
+    fingerSearchActive_ = false;
     chargingAnimationStartedMs_ = nowMs;
     chargingAnimationActive_ = true;
     ambientScheduled_ = false;
@@ -1198,10 +1225,27 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
         0.033f, std::max(0.001f, (nowMs - lastInteractionUpdateMs_) / 1000.0f));
     lastInteractionUpdateMs_ = nowMs;
 
-    const float targetX =
+    float targetX =
         touchActive_ ? touchTargetX_ : tiltTargetX_ + tiltLeadTargetX_;
-    const float targetY =
+    float targetY =
         touchActive_ ? touchTargetY_ : tiltTargetY_ + tiltLeadTargetY_;
+    if (fingerSearchActive_) {
+        const uint32_t elapsed = nowMs - fingerSearchStartedMs_;
+        // Pursue the vanished finger, check its last position, wait, then
+        // blend back to the live tilt target. Springs soften each change.
+        const float checkBack = smootherStep((static_cast<float>(elapsed) - 230.0f) /
+                                             180.0f);
+        const float settle = smootherStep((static_cast<float>(elapsed) - 650.0f) /
+                                          350.0f);
+        targetX = mimoMath::mix(
+            mimoMath::mix(fingerOvershootX_, fingerReleaseX_, checkBack),
+            targetX, settle);
+        targetY = mimoMath::mix(
+            mimoMath::mix(fingerOvershootY_, fingerReleaseY_, checkBack),
+            targetY, settle);
+        if (elapsed >= 1000)
+            fingerSearchActive_ = false;
+    }
     // A damped spring gives direct tracking while pressed and a short, visible
     // rebound when the finger leaves the glass. The values are in design space,
     // so the same feel is retained if the display resolution changes.
@@ -1224,10 +1268,11 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
     shakeIntensity_ += (shakeIntensityTarget_ - shakeIntensity_) *
                        std::min(1.0f, elapsedSeconds * 13.0f);
 
-    const float normalizedX = touchActive_ ? touchTargetX_ / kTouchTravelX
-                                           : tiltTargetX_ / kTiltTravelX;
-    const float normalizedY = touchActive_ ? touchTargetY_ / kTouchTravelY
-                                           : tiltTargetY_ / kTiltTravelY;
+    const bool followingFinger = touchActive_ || fingerSearchActive_;
+    const float normalizedX = followingFinger ? targetX / kTouchTravelX
+                                             : tiltTargetX_ / kTiltTravelX;
+    const float normalizedY = followingFinger ? targetY / kTouchTravelY
+                                             : tiltTargetY_ / kTiltTravelY;
     const float peekTarget = chargingAnimationActive_ ? 0.0f : peekEye_;
     peekSquint_ = mimoMath::mix(peekSquint_, peekTarget,
                                 std::min(1.0f, elapsedSeconds * 16.0f));
@@ -1245,11 +1290,11 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
         peekX_ = mimoMath::mix(peekX_, x, follow);
         peekY_ = mimoMath::mix(peekY_, y, follow);
     }
-    const float targetYaw = normalizedX * (touchActive_ ? 32.0f : 21.0f);
-    const float targetPitch = normalizedY * (touchActive_ ? 24.0f : 16.0f);
-    const float targetRoll = -normalizedX * (touchActive_ ? 7.0f : 4.0f);
-    const float headStiffness = touchActive_ ? 46.0f : 15.0f;
-    const float headDamping = touchActive_ ? 11.5f : 7.0f;
+    const float targetYaw = normalizedX * (followingFinger ? 32.0f : 21.0f);
+    const float targetPitch = normalizedY * (followingFinger ? 24.0f : 16.0f);
+    const float targetRoll = -normalizedX * (followingFinger ? 7.0f : 4.0f);
+    const float headStiffness = followingFinger ? 46.0f : 15.0f;
+    const float headDamping = followingFinger ? 11.5f : 7.0f;
 
     mimoMath::updateSpringAxis(targetYaw, headStiffness, headDamping,
                                elapsedSeconds, headYaw_, headYawVelocity_);
@@ -1287,7 +1332,7 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
         1.0f, sqrtf(normalizedX * normalizedX + normalizedY * normalizedY));
     const float tiltControl = clamp01((tiltMagnitude - 0.06f) / 0.40f);
     const float attentionTarget =
-        touchActive_ ? 0.08f : 1.0f - tiltControl * 0.90f;
+        followingFinger ? 0.08f : 1.0f - tiltControl * 0.90f;
     attentionWeight_ +=
         (attentionTarget - attentionWeight_) *
         std::min(1.0f, elapsedSeconds * (touchActive_ ? 8.0f : 3.5f));
@@ -1968,7 +2013,7 @@ void MimoFace::update(uint32_t nowMs) {
                  spec(baseExpression_).defaultPlaybackMode, false, 180);
         }
     }
-    if (chargingAnimationActive_ || ambientInteraction) {
+    if (chargingAnimationActive_ || ambientInteraction || fingerSearchActive_) {
         ambientScheduled_ = false;
     } else if (targetExpression_ == ExpressionId::Idle &&
                baseExpression_ == ExpressionId::Idle &&

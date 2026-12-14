@@ -119,6 +119,9 @@ class MimoFace {
     bool beginPeek(int16_t screenX, int16_t screenY);
     void setTouchTarget(int16_t screenX, int16_t screenY);
     void releaseTouch();
+    void reactToFingerRelease(int16_t screenX, int16_t screenY,
+                              float directionX, float directionY,
+                              uint32_t nowMs);
     void setSwipeOffset(float screenDeltaX, float screenDeltaY,
                         int8_t previewDirection);
     void releaseSwipe();
@@ -254,6 +257,12 @@ class MimoFace {
     float peekSquint_ = 0.0f;
     float peekX_ = 0.0f;
     float peekY_ = 0.0f;
+    bool fingerSearchActive_ = false;
+    uint32_t fingerSearchStartedMs_ = 0;
+    float fingerReleaseX_ = 0.0f;
+    float fingerReleaseY_ = 0.0f;
+    float fingerOvershootX_ = 0.0f;
+    float fingerOvershootY_ = 0.0f;
     float touchTargetX_ = 0.0f;
     float touchTargetY_ = 0.0f;
     float tiltTargetX_ = 0.0f;
