@@ -88,6 +88,23 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
         gesture_ = face_.beginPeek(touch.x, touch.y) ? Gesture::Peek
                                                     : Gesture::None;
         gestureCommitted_ = false;
+        touchSampleMs_ = nowMs;
+        touchSampleX_ = touch.x;
+        touchSampleY_ = touch.y;
+        touchVelocityX_ = 0.0f;
+        touchVelocityY_ = 0.0f;
+    }
+
+    const uint32_t sampleElapsed = nowMs - touchSampleMs_;
+    if ((touch.isPressed() && sampleElapsed >= 32) ||
+        (touch.wasReleased() && sampleElapsed >= 16 &&
+         (touch.x != touchSampleX_ || touch.y != touchSampleY_))) {
+        const float seconds = sampleElapsed / 1000.0f;
+        touchVelocityX_ = (touch.x - touchSampleX_) / seconds;
+        touchVelocityY_ = (touch.y - touchSampleY_) / seconds;
+        touchSampleX_ = touch.x;
+        touchSampleY_ = touch.y;
+        touchSampleMs_ = nowMs;
     }
 
     if (gesture_ == Gesture::Peek && touch.isPressed()) {
@@ -154,9 +171,20 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
             (gesture_ != Gesture::None && gesture_ != Gesture::Peek);
         face_.releaseTouch();
         face_.releaseSwipe();
+        const float radius = std::min(M5.Display.width(),
+                                      M5.Display.height()) * 0.5f;
+        const float speed = hypotf(touchVelocityX_, touchVelocityY_);
+        const float travel = hypotf(touch.distanceX(), touch.distanceY());
+        const bool search = !gestureCommitted_ && travel >= radius * 0.08f &&
+                            speed >= radius * 0.9f && sampleElapsed <= 80;
+        if (search) {
+            face_.reactToFingerRelease(touch.x, touch.y,
+                                       touchVelocityX_ / speed,
+                                       touchVelocityY_ / speed, nowMs);
+        }
         gesture_ = Gesture::None;
         gestureCommitted_ = false;
-        if (consumed)
+        if (consumed || search)
             return;
     }
 

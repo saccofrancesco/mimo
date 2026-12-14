@@ -64,4 +64,10 @@ class MimoInteractions {
     // Touch gestures keep ownership until the finger is released.
     Gesture gesture_ = Gesture::None;
     bool gestureCommitted_ = false;
+    // Sample a short window so release direction follows the latest movement.
+    uint32_t touchSampleMs_ = 0;
+    int16_t touchSampleX_ = 0;
+    int16_t touchSampleY_ = 0;
+    float touchVelocityX_ = 0.0f;
+    float touchVelocityY_ = 0.0f;
 };
