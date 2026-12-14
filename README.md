@@ -60,6 +60,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 | Input | Mimo's response |
 | --- | --- |
 | Cover either eye and drag | The covered eye squints. Both eyes peek around your finger and settle back on release. |
+| Quickly drag from an eye and lift | Mimo looks past your fingertip, checks where it vanished, then settles. Short drags elsewhere also trigger this before a swipe commits. |
 | Touch elsewhere and move | Mimo's gaze follows your finger. |
 | Single tap | Shows Happy. |
 | Double tap | Shows Surprised. |
