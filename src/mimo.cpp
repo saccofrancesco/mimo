@@ -1058,6 +1058,25 @@ bool MimoFace::showFromCommand(const String &rawCommand, uint32_t nowMs) {
     return true;
 }
 
+// Hit-test the eyes where the last frame actually drew them. Keep the hit
+// eye for the whole press, even after it has moved away from the finger.
+bool MimoFace::beginPeek(int16_t screenX, int16_t screenY) {
+    if (!previousLeftBounds_.valid || chargingAnimationActive_)
+        return false;
+    const auto covers = [&](const EyePose &eye) {
+        const float dx = (screenX - displayed_.centerX - eye.x) /
+                         (eye.width * 0.5f + 4.0f);
+        const float dy = (screenY - displayed_.centerY - eye.y) /
+                         (eye.height * displayed_.blink * 0.5f + 6.0f);
+        return dx * dx + dy * dy <= 1.0f;
+    };
+    peekEye_ = covers(displayed_.left) ? -1 : covers(displayed_.right) ? 1 : 0;
+    if (!peekEye_)
+        return false;
+    peekDirection_ = screenX < M5.Display.width() / 2 ? 1 : -1;
+    return true;
+}
+
 // Input targets are smoothed in updateInteraction() rather than moving the
 // visible face directly when a sensor delivers a new sample.
 void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
@@ -1074,7 +1093,10 @@ void MimoFace::setTouchTarget(int16_t screenX, int16_t screenY) {
     touchActive_ = true;
 }
 
-void MimoFace::releaseTouch() { touchActive_ = false; }
+void MimoFace::releaseTouch() {
+    touchActive_ = false;
+    peekEye_ = 0;
+}
 
 void MimoFace::setSwipeOffset(float screenDeltaX, float screenDeltaY,
                               int8_t previewDirection) {
@@ -1206,6 +1228,23 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
                                            : tiltTargetX_ / kTiltTravelX;
     const float normalizedY = touchActive_ ? touchTargetY_ / kTouchTravelY
                                            : tiltTargetY_ / kTiltTravelY;
+    const float peekTarget = chargingAnimationActive_ ? 0.0f : peekEye_;
+    peekSquint_ = mimoMath::mix(peekSquint_, peekTarget,
+                                std::min(1.0f, elapsedSeconds * 16.0f));
+    if (peekEye_) {
+        // A dead band keeps a stationary finger at the center from flipping
+        // the face between sides. Coordinates are fractions of the dial radius.
+        if (fabsf(normalizedX) > 0.12f)
+            peekDirection_ = normalizedX < 0.0f ? 1 : -1;
+        const float y = std::max(-0.52f, std::min(0.52f, normalizedY));
+        const float outerY = fabsf(y) + 0.22f;
+        const float limit = sqrtf(1.0f - outerY * outerY) - 0.36f;
+        const float x = std::max(-limit, std::min(limit, normalizedX +
+                                                   peekDirection_ * 0.55f));
+        const float follow = std::min(1.0f, elapsedSeconds * 13.0f);
+        peekX_ = mimoMath::mix(peekX_, x, follow);
+        peekY_ = mimoMath::mix(peekY_, y, follow);
+    }
     const float targetYaw = normalizedX * (touchActive_ ? 32.0f : 21.0f);
     const float targetPitch = normalizedY * (touchActive_ ? 24.0f : 16.0f);
     const float targetRoll = -normalizedX * (touchActive_ ? 7.0f : 4.0f);
@@ -1641,6 +1680,29 @@ void MimoFace::clearUncoveredPrevious(const DirtyRect &previous,
                     static_cast<int16_t>(bottom - top), true});
 }
 
+void MimoFace::applyPeek(EyePose &left, EyePose &right, int centerX,
+                         int centerY, float radius) const {
+    const float squint = fabsf(peekSquint_);
+    if (squint < 0.001f || chargingAnimationActive_)
+        return;
+
+    // The covered eye pinches first. Both eyes then tuck together beside
+    // the finger, leaving a gap between the fingertip and the nearer eye.
+    const float lean = squint * squint;
+    const float x = M5.Display.width() * 0.5f - centerX + radius * peekX_;
+    const float y = M5.Display.height() * 0.5f - centerY + radius * peekY_;
+    const auto pose = [&](EyePose &current, int side) {
+        const bool covered = peekSquint_ * side > 0.0f;
+        const EyePose target = eye(x + side * radius * 0.19f, y,
+                                   radius * 0.29f, radius * 0.36f);
+        current = interpolateEye(current, target, lean);
+        if (covered)
+            current.height *= 1.0f - 0.72f * squint;
+    };
+    pose(left, -1);
+    pose(right, 1);
+}
+
 // Compose the current keyframe, ambient motion, and input offsets, then draw.
 void MimoFace::render(uint32_t nowMs) {
     updateInteraction(nowMs);
@@ -1773,6 +1835,8 @@ void MimoFace::render(uint32_t nowMs) {
         lroundf((renderedPose.faceY + motion.faceY) * designScale +
                 swipeOffsetY_ + shakeOffsetY_ * designScale * 0.30f);
 
+    applyPeek(renderedPose.leftEye, renderedPose.rightEye, centerX, centerY,
+              std::min(width, height) * 0.5f);
     const float blink = chargingAnimationActive_ ? 1.0f : blinkScale(nowMs);
     displayed_ = {renderedPose.leftEye, renderedPose.rightEye,
                   static_cast<float>(centerX), static_cast<float>(centerY),
