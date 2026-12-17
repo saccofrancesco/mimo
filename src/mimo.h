@@ -21,6 +21,17 @@ enum class ExpressionId : uint8_t {
     Sad,
     Sleepy,
     Dizzy,
+    Skeptical,
+    Determined,
+    Sheepish,
+    Content,
+    // Activity clips share the keyframe player and stay out of swipe browsing.
+    PractiseWink,
+    GetComfortable,
+    CheckUnderneath,
+    MovingItch,
+    FailedWink,
+    WinkRetry,
     Count,
 };
 
@@ -235,6 +246,17 @@ class MimoFace {
     AmbientSelection<kAmbientChoiceCount> ambientSelection_;
     bool ambientPlaybackActive_ = false;
     ExpressionId lastPlayedExpression_ = ExpressionId::Count;
+
+    // Full activities get their own cooldown and a failed wink can cue a retry.
+    bool activityScheduled_ = false;
+    uint32_t nextActivityAtMs_ = 0;
+    static constexpr uint8_t kActivityCount =
+        static_cast<uint8_t>(ExpressionId::FailedWink) -
+        static_cast<uint8_t>(ExpressionId::PractiseWink);
+    AmbientSelection<kActivityCount> activitySelection_;
+    uint8_t lastActivityIndex_ = kActivityCount;
+    bool winkRetryPending_ = false;
+    uint32_t winkRetryAtMs_ = 0;
 
     // Ambient observing temporarily directs the gaze while Idle is playing.
     bool observingMirrored_ = false;
