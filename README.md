@@ -121,6 +121,10 @@ surprised (surprise)
 sad
 sleepy (sleep)
 dizzy
+skeptical
+determined
+sheepish
+content
 ```
 
 Add a playback prefix to choose how an expression plays:
@@ -132,6 +136,21 @@ pingpong excited
 ```
 
 Without a prefix, temporary expressions play once and return to Mimo's current base expression. Persistent expressions such as `idle`, `listening`, and `thinking` stay active.
+
+Play an activity on demand with one of these commands:
+
+```text
+activity wink
+activity comfortable
+activity underneath
+activity itch
+activity failed wink
+activity wink retry
+```
+
+Activities play once, return to the base expression, and yield to touch.
+Mimo also plays them occasionally on its own while idle. After a failed
+wink, leave Mimo idle for a bit to see it try again.
 
 ---
 
