@@ -85,34 +85,11 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
     const auto touch = M5.Touch.getDetail(0);
 
     if (touch.wasPressed()) {
-        gesture_ = face_.beginPeek(touch.x, touch.y) ? Gesture::Peek
-                                                    : Gesture::None;
+        gestureAxis_ = GestureAxis::None;
         gestureCommitted_ = false;
-        touchSampleMs_ = nowMs;
-        touchSampleX_ = touch.x;
-        touchSampleY_ = touch.y;
-        touchVelocityX_ = 0.0f;
-        touchVelocityY_ = 0.0f;
     }
 
-    const uint32_t sampleElapsed = nowMs - touchSampleMs_;
-    if ((touch.isPressed() && sampleElapsed >= 32) ||
-        (touch.wasReleased() && sampleElapsed >= 16 &&
-         (touch.x != touchSampleX_ || touch.y != touchSampleY_))) {
-        const float seconds = sampleElapsed / 1000.0f;
-        touchVelocityX_ = (touch.x - touchSampleX_) / seconds;
-        touchVelocityY_ = (touch.y - touchSampleY_) / seconds;
-        touchSampleX_ = touch.x;
-        touchSampleY_ = touch.y;
-        touchSampleMs_ = nowMs;
-    }
-
-    if (gesture_ == Gesture::Peek && touch.isPressed()) {
-        face_.setTouchTarget(touch.x, touch.y);
-        return;
-    }
-
-    if (touch.wasHold() && gesture_ == Gesture::None &&
+    if (touch.wasHold() && gestureAxis_ == GestureAxis::None &&
         !gestureCommitted_) {
         gestureCommitted_ = true;
         face_.releaseTouch();
@@ -127,13 +104,13 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
 
         // Lock to the dominant direction so diagonal movement cannot switch
         // between expression browsing and the vertical reactions mid-swipe.
-        if (gesture_ == Gesture::None &&
+        if (gestureAxis_ == GestureAxis::None &&
             std::max(abs(deltaX), abs(deltaY)) >= kGestureDirectionLockPx) {
-            gesture_ = abs(deltaX) >= abs(deltaY) ? Gesture::Horizontal
-                                                     : Gesture::Vertical;
+            gestureAxis_ = abs(deltaX) >= abs(deltaY) ? GestureAxis::Horizontal
+                                                     : GestureAxis::Vertical;
         }
 
-        if (gesture_ == Gesture::Horizontal) {
+        if (gestureAxis_ == GestureAxis::Horizontal) {
             face_.releaseTouch();
             const int8_t direction = deltaX > 0 ? -1 : 1;
             face_.setSwipeOffset(deltaX, 0.0f,
@@ -147,7 +124,7 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
             return;
         }
 
-        if (gesture_ == Gesture::Vertical) {
+        if (gestureAxis_ == GestureAxis::Vertical) {
             face_.releaseTouch();
             face_.setSwipeOffset(0.0f, deltaY, 0);
             if (!gestureCommitted_ &&
@@ -167,24 +144,12 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
     if (touch.wasReleased()) {
         // A completed gesture consumes the release, so it cannot also tap.
         const bool consumed =
-            gestureCommitted_ ||
-            (gesture_ != Gesture::None && gesture_ != Gesture::Peek);
+            gestureCommitted_ || gestureAxis_ != GestureAxis::None;
         face_.releaseTouch();
         face_.releaseSwipe();
-        const float radius = std::min(M5.Display.width(),
-                                      M5.Display.height()) * 0.5f;
-        const float speed = hypotf(touchVelocityX_, touchVelocityY_);
-        const float travel = hypotf(touch.distanceX(), touch.distanceY());
-        const bool search = !gestureCommitted_ && travel >= radius * 0.08f &&
-                            speed >= radius * 0.9f && sampleElapsed <= 80;
-        if (search) {
-            face_.reactToFingerRelease(touch.x, touch.y,
-                                       touchVelocityX_ / speed,
-                                       touchVelocityY_ / speed, nowMs);
-        }
-        gesture_ = Gesture::None;
+        gestureAxis_ = GestureAxis::None;
         gestureCommitted_ = false;
-        if (consumed || search)
+        if (consumed)
             return;
     }
 

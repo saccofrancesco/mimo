@@ -59,15 +59,13 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 
 | Input | Mimo's response |
 | --- | --- |
-| Cover either eye and drag | The covered eye squints. Both eyes peek around your finger and settle back on release. |
-| Quickly drag from an eye and lift | Mimo looks past your fingertip, checks where it vanished, then settles. Short drags elsewhere also trigger this before a swipe commits. |
-| Touch elsewhere and move | Mimo's gaze follows your finger. |
+| Touch and move | Mimo's gaze follows your finger. |
 | Single tap | Shows Happy. |
 | Double tap | Shows Surprised. |
-| Hold outside the eyes | Shows Angry. |
-| Swipe left or right from outside the eyes | Plays a neighboring expression, then returns to the base face. |
-| Swipe up from outside the eyes | Shows Surprised. |
-| Swipe down from outside the eyes | Shows Sleepy. |
+| Hold | Shows Angry. |
+| Swipe left or right | Plays a neighboring expression, then returns to the base face. |
+| Swipe up | Shows Surprised. |
+| Swipe down | Shows Sleepy. |
 | Tilt the device | Moves Mimo's gaze with the StopWatch. |
 | Shake the device | Triggers a dizzy reaction. |
 | Connect USB power | Plays the charging reaction once. |

@@ -116,12 +116,8 @@ class MimoFace {
     bool showFromCommand(const String &command, uint32_t nowMs);
 
     // Interactive offsets are targets; update() eases the visible pose to them.
-    bool beginPeek(int16_t screenX, int16_t screenY);
     void setTouchTarget(int16_t screenX, int16_t screenY);
     void releaseTouch();
-    void reactToFingerRelease(int16_t screenX, int16_t screenY,
-                              float directionX, float directionY,
-                              uint32_t nowMs);
     void setSwipeOffset(float screenDeltaX, float screenDeltaY,
                         int8_t previewDirection);
     void releaseSwipe();
@@ -172,8 +168,6 @@ class MimoFace {
     void startAmbientAction(uint32_t nowMs);
     void updateInteraction(uint32_t nowMs);
     Pose chargingPose(const Pose &underlying, uint32_t nowMs);
-    void applyPeek(EyePose &left, EyePose &right, int centerX, int centerY,
-                   float radius) const;
     void render(uint32_t nowMs);
     bool drawEye(const EyePose &eye, float centerX, float centerY, float blink,
                  int8_t side, uint32_t nowMs, float dizzyStrength,
@@ -252,17 +246,6 @@ class MimoFace {
 
     // Touch, tilt, shake, and swipe targets blend into the rendered pose.
     bool touchActive_ = false;
-    int8_t peekEye_ = 0;
-    int8_t peekDirection_ = 1;
-    float peekSquint_ = 0.0f;
-    float peekX_ = 0.0f;
-    float peekY_ = 0.0f;
-    bool fingerSearchActive_ = false;
-    uint32_t fingerSearchStartedMs_ = 0;
-    float fingerReleaseX_ = 0.0f;
-    float fingerReleaseY_ = 0.0f;
-    float fingerOvershootX_ = 0.0f;
-    float fingerOvershootY_ = 0.0f;
     float touchTargetX_ = 0.0f;
     float touchTargetY_ = 0.0f;
     float tiltTargetX_ = 0.0f;
