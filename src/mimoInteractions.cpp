@@ -300,8 +300,12 @@ void MimoInteractions::handleSerialCommands(uint32_t nowMs) {
         if (character == '\n' || character == '\r') {
             if (!discardingSerialLine_ && serialCommandLength_ > 0) {
                 serialCommand_[serialCommandLength_] = '\0';
-                if (face_.showFromCommand(String(serialCommand_), nowMs))
+                if (face_.showFromCommand(String(serialCommand_), nowMs)) {
+                    Serial.printf("Playing: %s\n", serialCommand_);
                     device_.vibrate();
+                } else {
+                    Serial.printf("Unknown command: %s\n", serialCommand_);
+                }
             }
             serialCommandLength_ = 0;
             discardingSerialLine_ = false;
