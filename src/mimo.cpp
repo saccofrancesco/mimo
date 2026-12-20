@@ -127,10 +127,11 @@ constexpr MimoFace::MotionProfile kListeningMotion =
                oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
                oscillator(1.0f, 0.004f, 1.45f, kPi), 180, 400);
 
+// A slow drift under the held poses keeps the quick gaze changes clear.
 constexpr MimoFace::MotionProfile kThinkingMotion = makeMotion(
-    oscillator(0.0f, 2.8f, 0.52f), oscillator(-2.0f, 3.0f, 0.68f),
-    oscillator(0.0f, 4.0f, 0.63f), oscillator(-2.0f, 2.6f, 0.49f, kPi * 0.5f),
-    oscillator(1.0f, 0.003f, 0.72f), 320, 420);
+    oscillator(0.0f, 1.6f, 0.82f), oscillator(0.0f, 2.8f, 1.24f),
+    oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+    oscillator(1.0f, 0.003f, 1.24f, kPi), 260, 380);
 
 constexpr MimoFace::MotionProfile kCuriousMotion =
     makeMotion(oscillator(0.0f, 2.0f, 0.9f), oscillator(-1.0f, 3.5f, 1.15f),
@@ -163,8 +164,6 @@ constexpr MimoFace::BlinkSettings kListeningBlink = {true, 2650, 3600,
                                                      5500, 80,   135};
 constexpr MimoFace::BlinkSettings kAttentiveBlink = {true, 1900, 2800,
                                                      5200, 95,   145};
-constexpr MimoFace::BlinkSettings kThoughtfulBlink = {true, 2600, 4200,
-                                                      6800, 120,  180};
 constexpr MimoFace::BlinkSettings kSoftBlink = {true, 1800, 3200,
                                                 5600, 130,  190};
 constexpr MimoFace::BlinkSettings kNoBlink = {false, 0, 0, 0, 0, 0};
@@ -242,33 +241,52 @@ constexpr MimoFace::Keyframe kListeningFrames[] = {
      650, 400, MimoFace::Easing::Smooth},
 };
 
-// Look up to count, lose the count, then find the spot again.
+// Thinking: 270 frames at 60 fps. Arrival frames refer to the repeating
+// cycle. The squeeze replaces automatic blinking so the reveal stays clear.
 constexpr MimoFace::Keyframe kThinkingFrames[] = {
-    // Pin the thought above the left eye.
-    {makePose(eye(-181, 1, 205, 170, 0, -6, 0.42f, -0.36f, -0.57f),
-              eye(181, -9, 188, 310, 0, 4, 0.08f, -0.42f, -0.8f),
-              1, -6, -6, -5, -3, -7),
-     180, 650, MimoFace::Easing::Snappy},
-    // Squeeze the idea until it nearly disappears.
-    {makePose(eye(-172, 6, 221, 75, -12, -7, 0.25f, 0.12f, -0.2f),
-              eye(179, -5, 183, 160, 0, 1, 0.4f, 0.08f, -0.28f),
-              1, 0, -8, 0, 0, 0),
-     420, 270, MimoFace::Easing::Gather},
-    // An idea darts to the other side.
-    {makePose(eye(-179, 2, 207, 270, 0, -4, 0.05f, 0.7f, -0.65f),
-              eye(177, -10, 198, 320, 0, 2, 0.07f, 0.75f, -0.63f),
-              1, 0, -20, 0, 0, 0),
-     110, 160, MimoFace::Easing::Snappy},
-    // No, that was not it; one lid drops.
-    {makePose(eye(-172, 6, 221, 240, 3, -7, 0.15f, 0.12f, -0.2f),
-              eye(179, -5, 183, 115, 0, 1, 0.5f, 0.08f, -0.28f),
-              1, 0, -8, 0, 0, 8),
-     260, 400, MimoFace::Easing::Brake},
-    // Keep the thought just out of reach.
-    {makePose(eye(-181, -1, 203, 233, 0, 0, 0.25f, 0.19f, -0.48f),
-              eye(180, -6, 190, 268, 0, 1, 0.12f, 0.23f, -0.52f),
-              1, 2, -9, 5, -4, 2),
-     620, 850, MimoFace::Easing::Smooth},
+    // F12: search the upper left before moving the head.
+    {makePose(eye(-188, 0, 198, 263, 3, -2, 0.02f, -0.54f, -0.56f),
+              eye(188, -5, 194, 290, 3, 1, 0, -0.57f, -0.59f)),
+     200, 150, MimoFace::Easing::Brake},
+    // F48: tip back and narrow one eye to weigh the first possibility.
+    {makePose(eye(-181, 7, 213, 181, 2, -7, 0.13f, -0.34f, -0.23f),
+              eye(183, -9, 183, 314, 3, 4, 0, -0.39f, -0.58f),
+              0.985f, -7, -13, -7, -8, -6),
+     450, 550, MimoFace::Easing::Smooth},
+    // F90: check the other possibility without turning.
+    {makePose(eye(-181, 3, 209, 205, 2, -6, 0.12f, 0.64f, -0.33f),
+              eye(183, -9, 185, 302, 3, 4, 0, 0.67f, -0.55f),
+              0.985f, -7, -13, -7, -8, -6),
+     150, 300, MimoFace::Easing::Brake},
+    // F123: gather the eyes together before the lids close in unison.
+    {makePose(eye(-178, 5, 216, 163, -4, -5, 0.08f, 0.22f, -0.1f),
+              eye(177, 0, 210, 166, -3, 4, 0.06f, 0.24f, -0.12f),
+              0.985f, -3, 8, -2, 0, -2),
+     250, 0, MimoFace::Easing::Fall},
+    // F132: sink into the problem and squeeze both eyes shut.
+    {makePose(eye(-176, 6, 226, 23, -25, -5),
+              eye(176, 3, 219, 24, -22, 5),
+              0.966f, 0, 32, 0, 4, 1),
+     150, 150, MimoFace::Easing::Brake},
+    // F150: an idea! Open wide before the head reaches the top.
+    {makePose(eye(-183, -7, 187, 325, 2, -1, 0, 0.44f, -0.51f),
+              eye(183, -9, 184, 342, 2, 1, 0, 0.47f, -0.53f),
+              1.025f, 6, -23, 4, -3, 0),
+     150, 0, MimoFace::Easing::Brake},
+    // F165: float past the mark as the pupils steady.
+    {makePose(eye(-187, -3, 198, 296, 3, -1, 0, 0.32f, -0.36f),
+              eye(187, -6, 193, 312, 3, 1, 0, 0.35f, -0.38f),
+              1.012f, 10, -31, 7, -5, 3),
+     250, 250, MimoFace::Easing::Smooth},
+    // F201: doubt creeps in on the opposite side.
+    {makePose(eye(-184, -6, 193, 279, 2, -2, 0, 0.14f, -0.28f),
+              eye(184, 7, 213, 174, 2, 7, 0.2f, 0.12f, -0.08f),
+              0.99f, 5, -4, 5, -1, 7),
+     350, 450, MimoFace::Easing::Smooth},
+    // F258: level out, still looking just above the viewer.
+    {makePose(eye(-189, 0, 201, 269, 3, -1, 0, 0, -0.23f),
+              eye(189, 5, 198, 247, 3, 1, 0.06f, 0, -0.19f)),
+     500, 200, MimoFace::Easing::Smooth},
 };
 
 // One eye starts smiling before the other catches up.
@@ -552,7 +570,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {kListeningFrames, frameCount(kListeningFrames),
      MimoFace::PlaybackMode::Loop, kListeningBlink, kListeningMotion, true},
     {kThinkingFrames, frameCount(kThinkingFrames), MimoFace::PlaybackMode::Loop,
-     kThoughtfulBlink, kThinkingMotion, true},
+     kNoBlink, kThinkingMotion, true},
     {kHappyFrames, frameCount(kHappyFrames), MimoFace::PlaybackMode::Once,
      kExpressiveBlink,
      kHappyMotion, false},
