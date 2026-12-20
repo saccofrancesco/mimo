@@ -165,23 +165,33 @@ constexpr MimoFace::BlinkSettings kSoftBlink = {true, 1800, 3200,
                                                 5600, 130,  190};
 constexpr MimoFace::BlinkSettings kNoBlink = {false, 0, 0, 0, 0, 0};
 
-// A breath opens the eyes, then their weight settles back down.
+// Idle breath, 216 frames at 60 fps. Frame zero starts at the end of
+// the exhale. On entry the player blends straight into the resting pose.
 constexpr MimoFace::Keyframe kIdleFrames[] = {
-    // Keep watch; one eye carries slightly more weight.
-    {makePose(eye(-190, 0, 202, 280, 2, 0, 0, 0, 0),
-              eye(190, 8, 197, 255, 2, 0, 0, 0, 0),
-              1, 0, -8, 0, 0, 0),
-     600, 1250, MimoFace::Easing::Smooth},
-    // A small inhale opens the taller eye first.
-    {makePose(eye(-191, -7, 197, 305, 2, 0, 0, 0, 0),
-              eye(191, -3, 193, 280, 2, 0, 0, 0, 0),
-              1, 0, -17, 0, 0, 0),
-     920, 120, MimoFace::Easing::Smooth},
-    // Weight settles into the lower lids.
-    {makePose(eye(-190, 3, 215, 255, 4, 0, 0, 0, 0),
-              eye(189, 5, 208, 246, 4, 0, 0, 0, 0),
-              1, 0, 3, 0, 0, 0),
-     1150, 900, MimoFace::Easing::Smooth},
+    // F30: regain height, keeping the right eye a little softer.
+    {makePose(eye(-190, 0, 201, 278, 3, -1),
+              eye(190, 6, 197, 259, 3, 1)),
+     500, 300, MimoFace::Easing::Smooth},
+    // F84: lift into the breath, stretching the leading eye first.
+    {makePose(eye(-191, -6, 195, 301, 4, -1),
+              eye(191, 3, 194, 271, 3, 1),
+              1.008f, -2, -19),
+     600, 0, MimoFace::Easing::Smooth},
+    // F102: the other lid catches up as the head floats at the top.
+    {makePose(eye(-191, -4, 196, 296, 4, -1),
+              eye(191, -2, 192, 287, 4, 1),
+              1.01f, 0, -21),
+     300, 100, MimoFace::Easing::Smooth},
+    // F180: release the breath. Widen the eyes as their height compresses.
+    {makePose(eye(-189, 4, 210, 253, 6, -1),
+              eye(189, 8, 205, 239, 5, 1),
+              0.994f, 2, 5),
+     1200, 100, MimoFace::Easing::Smooth},
+    // F216: a small rebound before the next inhale.
+    {makePose(eye(-190, 2, 206, 265, 4, -1),
+              eye(190, 7, 201, 249, 4, 1),
+              0.998f, 1, -3),
+     500, 0, MimoFace::Easing::Brake},
 };
 
 // Catch a sound on the right, turn after it, then wait for the echo.
@@ -574,12 +584,16 @@ struct ObservingSample {
     float weight;
 };
 
-const AttentionPose kIdleAttention[] = {
-    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 4200, 620},
-    {24.0f, -10.0f, 4.8f, 12.0f, -5.0f, 5200, 560},
-    {-20.0f, 14.0f, -5.5f, -10.0f, 7.0f, 3600, 520},
-    {11.0f, -16.0f, 2.2f, 6.0f, -8.0f, 4500, 500},
-    {-27.0f, -4.0f, -4.0f, -12.0f, 1.0f, 5000, 640},
+// A glance above the right shoulder, a check back, then a smaller
+// glance down to the left. Each row holds before travelling to the next.
+// Keep this clock independent of the breath and of expression interruptions.
+constexpr AttentionPose kIdleAttention[] = {
+    // yaw, pitch, roll, gaze X/Y, hold and travel in ms
+    {0, 0, 0, 0, 0, 950, 600},
+    {13, -6, 3, 10, -5, 1150, 500},
+    {0, 0, 0, 0, 0, 2750, 550},
+    {-10, 4, -2, -8, 3, 850, 550},
+    {-6, -3, -1, -5, -3, 1050, 500},
 };
 
 AttentionPose mixAttention(const AttentionPose &from, const AttentionPose &to,
@@ -679,11 +693,21 @@ AttentionPose sampleIdleAttention(uint32_t nowMs) {
             return pose;
         cursor -= pose.holdMs;
         if (cursor < pose.transitionMs) {
-            const float progress = smootherStep(
-                cursor /
-                static_cast<float>(std::max<uint16_t>(1, pose.transitionMs)));
-            return mixAttention(pose, kIdleAttention[(index + 1) % count],
-                                progress);
+            const auto &next = kIdleAttention[(index + 1) % count];
+            const float t = cursor / static_cast<float>(pose.transitionMs);
+            // Fix the gaze in the first 100-120 ms. As the head catches
+            // up, ease the eyes back so the focus stays on the same spot.
+            const float eyes = smootherStep(t * 5.0f);
+            const float head = smootherStep((t - 0.14f) / 0.86f);
+            const float lead = eyes - head;
+            auto sample = mixAttention(pose, next, head);
+            sample.eyeX += (next.eyeX - pose.eyeX) * lead * 1.55f;
+            sample.eyeY += (next.eyeY - pose.eyeY) * lead * 1.4f;
+            // Dip through the turn and let the roll arrive last.
+            sample.pitch += 2.0f * sinf(kPi * head);
+            sample.roll = mimoMath::mix(pose.roll, next.roll,
+                                        smootherStep((t - 0.26f) / 0.74f));
+            return sample;
         }
         cursor -= pose.transitionMs;
     }
@@ -1684,6 +1708,11 @@ void MimoFace::render(uint32_t nowMs) {
     float rightEyeWidthScale = 1.0f;
     if (targetExpression_ == ExpressionId::Idle) {
         attention = sampleIdleAttention(nowMs);
+        // Let the pupils find the target before the whole face turns.
+        // Yield to the observing clip and to direct input.
+        const float pupilX = attention.eyeX * 0.019f;
+        const float pupilY = attention.eyeY * 0.021f;
+        float gazeWeight = chargingAnimationActive_ ? 0.0f : attentionWeight_;
         attention.eyeX += microSaccade(nowMs, 17.29f) * 3.8f;
         attention.eyeY += microSaccade(nowMs, 31.73f) * 2.3f;
 
@@ -1696,6 +1725,7 @@ void MimoFace::render(uint32_t nowMs) {
                     observingElapsedMs, observingMirrored_);
                 attention = mixAttention(attention, observing.attention,
                                          observing.weight);
+                gazeWeight *= 1.0f - observing.weight;
                 const float widthWeight =
                     observing.weight * attentionWeight_;
                 leftEyeWidthScale =
@@ -1706,6 +1736,10 @@ void MimoFace::render(uint32_t nowMs) {
                                   widthWeight);
             }
         }
+        renderedPose.leftEye.pupilX += pupilX * gazeWeight;
+        renderedPose.rightEye.pupilX += pupilX * gazeWeight;
+        renderedPose.leftEye.pupilY += pupilY * gazeWeight;
+        renderedPose.rightEye.pupilY += pupilY * gazeWeight;
     }
 
     // Widen the pair around its own midpoint before adding gaze and rotation.
