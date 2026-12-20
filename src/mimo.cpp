@@ -96,10 +96,11 @@ constexpr MimoFace::MotionProfile kIdleMotion =
                oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
                oscillator(1.0f, 0.0045f, 1.05f));
 
+// The chuckle is in the poses. Keep just a breath under the held smile.
 constexpr MimoFace::MotionProfile kHappyMotion = makeMotion(
-    oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 2.0f, 4.0f),
-    oscillator(0.0f, 3.5f, 1.1f), oscillator(0.0f, 2.0f, 0.9f, kPi * 0.5f),
-    oscillator(1.0f, 0.008f, 2.4f));
+    oscillator(0.0f, 0.9f, 1.4f), oscillator(0.0f, 2.4f, 2.1f),
+    oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+    oscillator(1.0f, 0.003f, 2.1f, kPi), 180, 300);
 
 constexpr MimoFace::MotionProfile kAngryMotion =
     makeMotion(oscillator(0.0f, 2.0f, 22.0f), oscillator(1.5f, 2.0f, 3.0f),
@@ -289,33 +290,54 @@ constexpr MimoFace::Keyframe kThinkingFrames[] = {
      500, 200, MimoFace::Easing::Smooth},
 };
 
-// One eye starts smiling before the other catches up.
+// Happy: 180 frames at 60 fps. The smile closes the eyes itself, so a
+// separate blink would flatten the crescents. Frame numbers mark arrivals.
 constexpr MimoFace::Keyframe kHappyFrames[] = {
-    // Try to contain the smile.
-    {makePose(eye(-185, 8, 218, 105, 30, -5, 0, 0, 0),
-              eye(188, 4, 207, 200, 8, 3, 0, 0, 0),
-              0.99f, 0, 15, 0, 0, 0),
-     240, 90, MimoFace::Easing::Gather},
-    // The first eye breaks into a grin.
-    {makePose(eye(-184, -8, 250, 38, 76, -6, 0, 0, 0),
-              eye(188, -2, 217, 160, 24, 5, 0, 0, 0),
-              1, 0, -9, 0, 0, -6),
-     120, 70, MimoFace::Easing::Brake},
-    // Both eyes grin; lift the whole face.
-    {makePose(eye(-184, -6, 241, 38, 72, -3, 0, 0, 0),
-              eye(184, -7, 242, 44, 78, 3, 0, 0, 0),
-              1.02f, 0, -35, 0, 0, 0),
-     210, 550, MimoFace::Easing::Brake},
-    // A little laugh drops the weight.
-    {makePose(eye(-185, 8, 218, 85, 47, -5, 0, 0, 0),
-              eye(188, 4, 207, 95, 50, 3, 0, 0, 0),
-              0.99f, 0, 19, 0, 0, 0),
-     150, 50, MimoFace::Easing::Fall},
-    // The grin lingers after the laugh.
-    {makePose(eye(-183, -3, 226, 45, 63, -2, 0, 0, 0),
-              eye(186, -1, 232, 50, 58, 4, 0, 0, 0),
-              1, 0, -8, 0, 0, 0),
-     430, 700, MimoFace::Easing::Smooth},
+    // F15: tuck down toward the tap. The left cheek lifts first.
+    {makePose(eye(-186, 7, 217, 153, 23, -4),
+              eye(187, 2, 205, 230, 9, 2),
+              0.984f, -4, 17, -1, 2, -1),
+     250, 0, MimoFace::Easing::Smooth},
+    // F24: a crooked half-smile escapes before the head rises.
+    {makePose(eye(-184, -5, 236, 46, 65, -5),
+              eye(187, 1, 214, 159, 28, 4),
+              0.99f, -9, 6, -2, 1, -4),
+     150, 50, MimoFace::Easing::Brake},
+    // F33: close the second lid while the head is still on its way up.
+    {makePose(eye(-184, -6, 241, 44, 75, -4),
+              eye(185, -2, 239, 29, 61, 4),
+              1.01f, -8, -20, -1, -1, -3),
+     100, 0, MimoFace::Easing::Smooth},
+    // F39: finish the lift and round out the grin.
+    {makePose(eye(-184, -6, 244, 44, 80, -4),
+              eye(184, -4, 238, 49, 74, 4),
+              1.026f, -4, -43, 0, -2, -2),
+     100, 0, MimoFace::Easing::Brake},
+    // F54: settle a little off center and let the smile read.
+    {makePose(eye(-185, -2, 237, 49, 73, -3),
+              eye(185, -4, 239, 47, 76, 3),
+              1.01f, 6, -24, 1, 0, 2),
+     250, 450, MimoFace::Easing::Smooth},
+    // F93: a quiet chuckle squashes both arcs without reopening the eyes.
+    {makePose(eye(-181, 5, 249, 57, 48, -5),
+              eye(182, 3, 246, 55, 53, 5),
+              0.984f, 9, 13, 2, 2, 3),
+     200, 0, MimoFace::Easing::Smooth},
+    // F108: a smaller rebound, with the right cheek leading this time.
+    {makePose(eye(-184, -2, 232, 46, 65, -4),
+              eye(185, -6, 240, 42, 75, 4),
+              1.014f, 4, -29, 1, -1, 2),
+     250, 50, MimoFace::Easing::Smooth},
+    // F138: exhale into a soft, lingering smile.
+    {makePose(eye(-186, 0, 225, 48, 57, -3),
+              eye(186, -1, 229, 51, 61, 3),
+              1, 0, -8, 0, 0, 1),
+     450, 400, MimoFace::Easing::Smooth},
+    // F180: open together, keeping a little warmth for the handoff.
+    {makePose(eye(-188, 2, 211, 199, 20, -3),
+              eye(188, 0, 207, 213, 18, 3),
+              1, 0, -5),
+     300, 0, MimoFace::Easing::Smooth},
 };
 
 // Crouch, hop left, land wide, then make a smaller hop to the right.
@@ -572,8 +594,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {kThinkingFrames, frameCount(kThinkingFrames), MimoFace::PlaybackMode::Loop,
      kNoBlink, kThinkingMotion, true},
     {kHappyFrames, frameCount(kHappyFrames), MimoFace::PlaybackMode::Once,
-     kExpressiveBlink,
-     kHappyMotion, false},
+     kNoBlink, kHappyMotion, false},
     {kExcitedFrames, frameCount(kExcitedFrames), MimoFace::PlaybackMode::Once,
      kExpressiveBlink, kExcitedMotion, false},
     {kCuriousFrames, frameCount(kCuriousFrames), MimoFace::PlaybackMode::Once,
