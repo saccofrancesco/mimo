@@ -77,6 +77,7 @@ class MimoFace {
         float lid;
         float pupilX;
         float pupilY;
+        float pupilScale;  // 1 keeps the normal radius as the lids close.
     };
 
     struct Pose {
