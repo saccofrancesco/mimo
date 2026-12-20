@@ -121,10 +121,11 @@ constexpr MimoFace::MotionProfile kDizzyMotion =
                oscillator(0.0f, 5.0f, 7.0f), oscillator(0.0f, 4.0f, 8.8f),
                oscillator(1.0f, 0.012f, 4.2f), 140, 300);
 
+// Keep the gaze fixed on the sound while the face breathes beneath it.
 constexpr MimoFace::MotionProfile kListeningMotion =
-    makeMotion(oscillator(0.0f, 1.2f, 0.65f), oscillator(-1.0f, 2.5f, 0.85f),
-               oscillator(0.0f, 2.4f, 0.72f), oscillator(0.0f, 1.5f, 0.58f),
-               oscillator(1.0f, 0.0035f, 0.95f), 280, 360);
+    makeMotion(oscillator(0.0f, 0.8f, 1.1f), oscillator(0.0f, 2.8f, 1.45f),
+               oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+               oscillator(1.0f, 0.004f, 1.45f, kPi), 180, 400);
 
 constexpr MimoFace::MotionProfile kThinkingMotion = makeMotion(
     oscillator(0.0f, 2.8f, 0.52f), oscillator(-2.0f, 3.0f, 0.68f),
@@ -157,6 +158,9 @@ constexpr MimoFace::BlinkSettings kExpressiveBlink = {true, 1200, 1800,
                                                       3600, 72,   112};
 constexpr MimoFace::BlinkSettings kFocusedBlink = {true, 2100, 2800,
                                                    5000, 76,   116};
+// Blink in the quiet hold after the second sound.
+constexpr MimoFace::BlinkSettings kListeningBlink = {true, 2650, 3600,
+                                                     5500, 80,   135};
 constexpr MimoFace::BlinkSettings kAttentiveBlink = {true, 1900, 2800,
                                                      5200, 95,   145};
 constexpr MimoFace::BlinkSettings kThoughtfulBlink = {true, 2600, 4200,
@@ -194,28 +198,48 @@ constexpr MimoFace::Keyframe kIdleFrames[] = {
      500, 0, MimoFace::Easing::Brake},
 };
 
-// Catch a sound on the right, turn after it, then wait for the echo.
+// Listening: 258 frames at 60 fps. Frame numbers mark arrivals in the
+// repeating cycle. The first entry blends from the previous expression.
 constexpr MimoFace::Keyframe kListeningFrames[] = {
-    // Catch something off to the right.
-    {makePose(eye(-188, 0, 197, 165, 0, 0, 0.28f, 0.8f, 0),
-              eye(190, -9, 195, 300, 0, 0, 0, 0.85f, 0),
-              1, 0, -8, 0, 0, 0),
-     150, 150, MimoFace::Easing::Snappy},
-    // Lean toward it; the small eye tries harder.
-    {makePose(eye(-183, 4, 145, 145, 0, 0, 0.25f, 0.2f, 0),
-              eye(187, -9, 220, 340, 0, 0, 0, 0.22f, 0),
-              1, 13, -7, 20, -3, -10),
-     360, 800, MimoFace::Easing::Brake},
-    // Lean a little too far, then listen in place.
-    {makePose(eye(-183, 4, 162, 155, 0, 0, 0.12f, 0.2f, 0),
-              eye(187, -9, 213, 320, 0, 0, 0, 0.22f, 0),
-              1, 20, -7, 24, -3, -14),
-     250, 700, MimoFace::Easing::Smooth},
-    // Check back without losing the sound.
-    {makePose(eye(-189, 0, 192, 258, 0, 0, 0, -0.35f, 0),
-              eye(188, -5, 201, 284, 0, 0, 0, 0.1f, 0),
-              1, 0, -8, 3, 0, -2),
-     640, 500, MimoFace::Easing::Smooth},
+    // F12: the eyes find a faint sound before the head moves.
+    {makePose(eye(-190, 0, 197, 271, 3, -1, 0, 0.75f, -0.15f),
+              eye(190, -6, 190, 302, 3, 1, 0, 0.78f, -0.16f)),
+     200, 100, MimoFace::Easing::Brake},
+    // F27: draw back and compress, keeping the sound in sight.
+    {makePose(eye(-189, 7, 207, 212, 4, -2, 0.12f, 0.8f, -0.2f),
+              eye(189, 1, 203, 253, 4, 2, 0, 0.82f, -0.2f),
+              0.978f, -10, 10, -2, 1, 2),
+     150, 0, MimoFace::Easing::Smooth},
+    // F48: sweep up and right. The near eye stretches into the turn.
+    {makePose(eye(-185, 5, 175, 186, 2, -2, 0.16f, 0.36f, 0),
+              eye(187, -9, 209, 328, 3, 2, 0, 0.4f, 0),
+              1.022f, 18, -18, 19, -3, -8),
+     350, 0, MimoFace::Easing::Brake},
+    // F63: the tilt catches up as the weight settles. Wait for an echo.
+    {makePose(eye(-185, 5, 173, 176, 2, -2, 0.18f, 0.33f, 0.04f),
+              eye(187, -6, 212, 310, 3, 2, 0, 0.36f, 0.04f),
+              1.01f, 15, -5, 17, -1, -12),
+     250, 750, MimoFace::Easing::Smooth},
+    // F117: a second sound, a little higher. Only the eyes react.
+    {makePose(eye(-185, 0, 171, 210, 2, -2, 0.1f, 0.55f, -0.43f),
+              eye(187, -9, 205, 329, 3, 2, 0, 0.59f, -0.45f),
+              1.01f, 15, -5, 17, -1, -12),
+     150, 100, MimoFace::Easing::Brake},
+    // F144: lean closer and listen hard.
+    {makePose(eye(-184, 4, 170, 168, 2, -3, 0.14f, 0.25f, -0.16f),
+              eye(186, -5, 217, 321, 3, 2, 0, 0.29f, -0.18f),
+              1.025f, 23, -10, 22, -5, -14),
+     350, 700, MimoFace::Easing::Smooth},
+    // F195: look back while the head is still cocked.
+    {makePose(eye(-184, 2, 182, 219, 3, -2, 0.08f, -0.52f, 0.15f),
+              eye(186, -3, 210, 302, 3, 1, 0, -0.49f, 0.15f),
+              1.025f, 23, -10, 22, -5, -14),
+     150, 0, MimoFace::Easing::Brake},
+    // F234: release the tilt, leaving a trace of attention on the right.
+    {makePose(eye(-190, 2, 201, 269, 3, -1),
+              eye(190, 0, 197, 278, 3, 1),
+              1, 0, -8, 1, 0, -1),
+     650, 400, MimoFace::Easing::Smooth},
 };
 
 // Look up to count, lose the count, then find the spot again.
@@ -526,7 +550,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
      kNaturalBlink,
      kIdleMotion, true},
     {kListeningFrames, frameCount(kListeningFrames),
-     MimoFace::PlaybackMode::Loop, kAttentiveBlink, kListeningMotion, true},
+     MimoFace::PlaybackMode::Loop, kListeningBlink, kListeningMotion, true},
     {kThinkingFrames, frameCount(kThinkingFrames), MimoFace::PlaybackMode::Loop,
      kThoughtfulBlink, kThinkingMotion, true},
     {kHappyFrames, frameCount(kHappyFrames), MimoFace::PlaybackMode::Once,
