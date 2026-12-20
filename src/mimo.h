@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "ambientSelection.h"
+#include "dizzyMotion.h"
 
 enum class ExpressionId : uint8_t {
     Idle = 0,
@@ -128,6 +129,9 @@ class MimoFace {
                        float motionLeadX = 0.0f, float motionLeadY = 0.0f);
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
 
+    void startShakeReaction(uint32_t nowMs);
+    void setDizzyDrive(float x, float y);
+
     void reactToPowerConnection(uint32_t nowMs);
 
     ExpressionId activeExpression() const { return targetExpression_; }
@@ -169,19 +173,10 @@ class MimoFace {
     void startAmbientAction(uint32_t nowMs);
     void updateInteraction(uint32_t nowMs);
     Pose chargingPose(const Pose &underlying, uint32_t nowMs);
+    void animateDizzy(uint32_t nowMs, float designScale);
     void render(uint32_t nowMs);
-    bool drawEye(const EyePose &eye, float centerX, float centerY, float blink,
-                 int8_t side, uint32_t nowMs, float dizzyStrength,
+    void drawEye(const EyePose &eye, float centerX, float centerY, float blink,
                  bool physicalCopy);
-    void drawDizzyEyePattern(const EyePose &eye, float centerX, float centerY,
-                             int8_t side, uint32_t nowMs, float strength,
-                             const DirtyRect *bufferBounds,
-                             bool physicalCopy);
-    void fillCircleInEyeBuffer(const DirtyRect &bounds, int centerX,
-                               int centerY, int radius, uint16_t color,
-                               bool physicalCopy);
-    void drawDizzyLightning(const EyePose &eye, float centerX, float centerY,
-                            int8_t side);
     DirtyRect eyeBounds(const EyePose &eye, float centerX, float centerY,
                         float blink) const;
     void clearDirtyRect(const DirtyRect &rect);
@@ -206,7 +201,6 @@ class MimoFace {
         float centerX;
         float centerY;
         float blink;
-        float dizzy;
     };
     DisplayedFace displayed_{};
     DisplayedFace outgoing_{};
@@ -244,6 +238,12 @@ class MimoFace {
 
     uint32_t chargingAnimationStartedMs_ = 0;
     bool chargingAnimationActive_ = false;
+
+    DizzyMotion dizzyMotion_;
+    uint32_t dizzyUpdatedMs_ = 0;
+    float dizzyDriveX_ = 0;
+    float dizzyDriveY_ = 0;
+    bool sensorDizzy_ = false;
 
     // Touch, tilt, shake, and swipe targets blend into the rendered pose.
     bool touchActive_ = false;

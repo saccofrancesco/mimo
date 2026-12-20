@@ -26,9 +26,6 @@ constexpr uint32_t kAmbientRestMinMs = 2500;
 constexpr uint32_t kAmbientRestMaxMs = 5500;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
-// Gray outlines separate the moving rings and sparks in the dizzy effect.
-constexpr uint16_t kEyeEdgeColor = 0x738E;
-
 void waitForDisplayRefresh() {
     if (M5.getBoard() != m5::board_t::board_M5StopWatch ||
         !M5.Display.getPanel()->getAutoDisplay())
@@ -118,11 +115,6 @@ constexpr MimoFace::MotionProfile kSurprisedMotion = makeMotion(
 constexpr MimoFace::MotionProfile kSleepyMotion = makeMotion(
     oscillator(0, 0, 0), oscillator(0, 0, 0), oscillator(0, 0, 0),
     oscillator(0, 0, 0), oscillator(1, 0, 0), 250, 400);
-
-constexpr MimoFace::MotionProfile kDizzyMotion =
-    makeMotion(oscillator(0.0f, 5.0f, 6.0f), oscillator(0.0f, 7.0f, 6.4f),
-               oscillator(0.0f, 5.0f, 7.0f), oscillator(0.0f, 4.0f, 8.8f),
-               oscillator(1.0f, 0.012f, 4.2f), 140, 300);
 
 // Keep the gaze fixed on the sound while the face breathes beneath it.
 constexpr MimoFace::MotionProfile kListeningMotion =
@@ -722,28 +714,10 @@ constexpr MimoFace::Keyframe kSleepyFrames[] = {
      850, 150, MimoFace::Easing::Smooth},
 };
 
-// The face lists past center and traces a lopsided loop back.
+// This pose also serves as the swipe preview. Physics supplies the motion.
 constexpr MimoFace::Keyframe kDizzyFrames[] = {
-    // Tip past balance to the left.
-    {makePose(eye(-175, 0, 219, 226, 0, 0, 0, 0, 0),
-              eye(181, 0, 257, 258, 0, 0, 0, 0, 0),
-              1, -38, -10, 0, 0, -18),
-     290, 40, MimoFace::Easing::Brake},
-    // Drop through the bottom of the wobble.
-    {makePose(eye(-179, 0, 245, 248, 0, 0, 0, 0, 0),
-              eye(176, 0, 218, 224, 0, 0, 0, 0, 0),
-              1, -5, 44, 0, 0, -5),
-     230, 0, MimoFace::Easing::Fall},
-    // Overcorrect to the right.
-    {makePose(eye(-180, 0, 260, 261, 0, 0, 0, 0, 0),
-              eye(176, 0, 220, 225, 0, 0, 0, 0, 0),
-              1, 39, 2, 0, 0, 18),
-     270, 70, MimoFace::Easing::Brake},
-    // Float back over the top, still unequal.
-    {makePose(eye(-177, 0, 230, 239, 0, 0, 0, 0, 0),
-              eye(179, 0, 249, 252, 0, 0, 0, 0, 0),
-              1, 4, -36, 0, 0, 5),
-     380, 80, MimoFace::Easing::Smooth},
+    {makePose(eye(-168, -4, 154, 174), eye(168, 4, 154, 174)),
+     200, 2200, MimoFace::Easing::Smooth},
 };
 
 // The pupils converge on the connector at the top of the port-up display,
@@ -812,7 +786,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
      kSleepyMotion, false},
     {kDizzyFrames, frameCount(kDizzyFrames), MimoFace::PlaybackMode::Once,
      kNoBlink,
-     kDizzyMotion, false},
+     kIdleMotion, false},
 };
 
 static_assert(sizeof(kExpressions) / sizeof(kExpressions[0]) ==
@@ -1163,6 +1137,11 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     // Returning to the resting face is part of the preceding performance.
     if (expression != ExpressionId::Idle)
         lastPlayedExpression_ = expression;
+    sensorDizzy_ = false;
+    if (expression == ExpressionId::Dizzy) {
+        dizzyMotion_ = DizzyMotion{};
+        dizzyUpdatedMs_ = nowMs;
+    }
     targetExpression_ = expression;
     // show() keeps persistent expressions active, while direct play() callers
     // may deliberately request one cycle followed by the base expression.
@@ -1416,6 +1395,40 @@ void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
                     kShakeTravelY * shakeIntensityTarget_;
 }
 
+void MimoFace::setDizzyDrive(float x, float y) {
+    dizzyDriveX_ = x;
+    dizzyDriveY_ = y;
+}
+
+void MimoFace::startShakeReaction(uint32_t nowMs) {
+    play(ExpressionId::Dizzy, nowMs, PlaybackMode::Loop, false, 150);
+    sensorDizzy_ = true;
+}
+
+void MimoFace::animateDizzy(uint32_t nowMs, float designScale) {
+    float x = dizzyDriveX_, y = dizzyDriveY_;
+    if (!sensorDizzy_) {
+        // Manual playback demonstrates the same physics on a stationary
+        // device. Leave the last part of the cycle free to settle.
+        const uint32_t t = nowMs - transitionStartedMs_;
+        if (t < 1550) {
+            x += 0.88f * sinf(t * 0.019f);
+            y += 0.82f * sinf(t * 0.014f);
+        }
+    }
+    const float dt = std::min(0.05f, (nowMs - dizzyUpdatedMs_) * 0.001f);
+    dizzyUpdatedMs_ = nowMs;
+    dizzyMotion_.advance(dt, x, y);
+    const float weight = 1 - swipePreviewAmount_;
+    auto apply = [weight, designScale](EyePose &eye, const DizzyMotion::Body &b) {
+        EyePose moving = eye;
+        DizzyMotion::pose(moving, b, designScale);
+        eye = interpolateEye(eye, moving, weight);
+    };
+    apply(displayed_.left, dizzyMotion_.left);
+    apply(displayed_.right, dizzyMotion_.right);
+}
+
 void MimoFace::reactToPowerConnection(uint32_t nowMs) {
     if (!ready_)
         return;
@@ -1630,9 +1643,8 @@ void MimoFace::startAmbientAction(uint32_t nowMs) {
 
 // Drawing helpers rasterize eyes and status without owning the expression
 // timeline. render() clears old regions, or all pixels on the first frame.
-bool MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
-                       float blink, int8_t side, uint32_t nowMs,
-                       float dizzyStrength, bool physicalCopy) {
+void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
+                       float blink, bool physicalCopy) {
     const DirtyRect bounds = eyeBounds(eye, centerX, centerY, blink);
     const size_t pixelCount =
         static_cast<size_t>(bounds.width) * bounds.height;
@@ -1750,9 +1762,6 @@ bool MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
         }
     }
     if (buffered) {
-        if (dizzyStrength > 0)
-            drawDizzyEyePattern(eye, centerX, centerY, side, nowMs,
-                                dizzyStrength, &bounds, physicalCopy);
         const int pushX = physicalCopy
                               ? M5.Display.width() - bounds.x - bounds.width
                               : bounds.x;
@@ -1765,103 +1774,6 @@ bool MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
         if (physicalCopy)
             M5.Display.setRotation(0);
     }
-    return buffered;
-}
-
-void MimoFace::fillCircleInEyeBuffer(const DirtyRect &bounds, int centerX,
-                                     int centerY, int radius, uint16_t color,
-                                     bool physicalCopy) {
-    const int firstY = std::max<int>(bounds.y, centerY - radius);
-    const int lastY = std::min<int>(bounds.y + bounds.height - 1,
-                                    centerY + radius);
-    for (int y = firstY; y <= lastY; ++y) {
-        const int offsetY = y - centerY;
-        const int halfWidth = static_cast<int>(sqrtf(
-            static_cast<float>(radius * radius - offsetY * offsetY)));
-        const int firstX = std::max<int>(bounds.x, centerX - halfWidth);
-        const int lastX = std::min<int>(bounds.x + bounds.width - 1,
-                                        centerX + halfWidth);
-        if (firstX > lastX)
-            continue;
-        const int pixelY = physicalCopy
-                               ? bounds.height - 1 - (y - bounds.y)
-                               : y - bounds.y;
-        const int pixelX = physicalCopy
-                               ? bounds.width - 1 - (lastX - bounds.x)
-                               : firstX - bounds.x;
-        uint16_t *row = eyePixels_.get() +
-            static_cast<size_t>(pixelY) * bounds.width + pixelX;
-        std::fill_n(row, lastX - firstX + 1, color);
-    }
-}
-
-void MimoFace::drawDizzyEyePattern(const EyePose &eye, float centerX,
-                                   float centerY, int8_t side, uint32_t nowMs,
-                                   float strength,
-                                   const DirtyRect *bufferBounds,
-                                   bool physicalCopy) {
-    const float eyeX = centerX + eye.x;
-    const float eyeY = centerY + eye.y;
-    const float radius = std::min(eye.width, eye.height) * 0.5f * strength;
-    if (radius < 8.0f)
-        return;
-
-    // Alternating black and white discs create concentric bands. Each smaller
-    // disc has a slightly different orbit, turning regular rings into an
-    // off-centre vortex that remains readable on a pure-black background.
-    const float time = nowMs / 1000.0f;
-    const float phase =
-        time * (3.0f + shakeIntensity_ * 1.8f) + (side > 0 ? kPi : 0.0f);
-    constexpr float kRadiusScale[] = {0.74f, 0.58f, 0.43f, 0.29f, 0.14f};
-    constexpr uint16_t kColors[] = {kBackground, kEyeColor, kBackground,
-                                    kEyeColor, kBackground};
-
-    for (uint8_t index = 0; index < 5; ++index) {
-        const float orbit = radius * (0.025f + index * 0.014f);
-        const float layerPhase = phase + index * 0.82f;
-        const int layerX = lroundf(eyeX + cosf(layerPhase) * orbit);
-        const int layerY = lroundf(eyeY + sinf(layerPhase) * orbit);
-        const int layerRadius = std::max(
-            2, static_cast<int>(lroundf(radius * kRadiusScale[index])));
-        if (bufferBounds) {
-            fillCircleInEyeBuffer(*bufferBounds, layerX, layerY,
-                                  layerRadius + 1, kEyeEdgeColor,
-                                  physicalCopy);
-            fillCircleInEyeBuffer(*bufferBounds, layerX, layerY,
-                                  layerRadius, kColors[index], physicalCopy);
-        } else {
-            M5.Display.fillCircle(layerX, layerY, layerRadius + 1,
-                                  kEyeEdgeColor);
-            M5.Display.fillCircle(layerX, layerY, layerRadius,
-                                  kColors[index]);
-        }
-    }
-}
-
-void MimoFace::drawDizzyLightning(const EyePose &eye, float centerX,
-                                  float centerY, int8_t side) {
-    const float eyeX = centerX + eye.x;
-    const float eyeY = centerY + eye.y;
-    const float radius = std::max(eye.width, eye.height) * 0.5f;
-    const int direction = side < 0 ? -1 : 1;
-    const int x0 = lroundf(eyeX + direction * radius * 0.72f);
-    const int y0 = lroundf(eyeY - radius * 0.48f);
-    const int x1 = x0 + direction * 9;
-    const int y1 = y0 - 8;
-    const int x2 = x1 - direction * 4;
-    const int y2 = y1 - 9;
-    const int x3 = x2 + direction * 11;
-    const int y3 = y2 - 9;
-
-    const auto drawBoltSegment = [](int startX, int startY, int endX,
-                                    int endY) {
-        M5.Display.drawLine(startX - 1, startY, endX - 1, endY, kEyeEdgeColor);
-        M5.Display.drawLine(startX + 1, startY, endX + 1, endY, kEyeEdgeColor);
-        M5.Display.drawLine(startX, startY, endX, endY, kEyeColor);
-    };
-    drawBoltSegment(x0, y0, x1, y1);
-    drawBoltSegment(x1, y1, x2, y2);
-    drawBoltSegment(x2, y2, x3, y3);
 }
 
 MimoFace::DirtyRect MimoFace::eyeBounds(const EyePose &eye, float centerX,
@@ -2073,8 +1985,13 @@ void MimoFace::render(uint32_t nowMs) {
     const float blink = chargingAnimationActive_ ? 1.0f : blinkScale(nowMs);
     displayed_ = {renderedPose.leftEye, renderedPose.rightEye,
                   static_cast<float>(centerX), static_cast<float>(centerY),
-                  blink, !chargingAnimationActive_ &&
-                         targetExpression_ == ExpressionId::Dizzy ? 1.0f : 0.0f};
+                  blink};
+    if (targetExpression_ == ExpressionId::Dizzy && !chargingAnimationActive_) {
+        // Anchor collisions to the dial, independent of the normal gaze offset.
+        displayed_.centerX = width * 0.5f + swipeOffsetX_;
+        displayed_.centerY = height * 0.5f + swipeOffsetY_;
+        animateDizzy(nowMs, designScale);
+    }
     const uint32_t entryElapsed = nowMs - expressionStartedMs_;
     if (entryElapsed < handoffMs_) {
         const float amount = smootherStep(entryElapsed / static_cast<float>(handoffMs_));
@@ -2086,8 +2003,6 @@ void MimoFace::render(uint32_t nowMs) {
             mimoMath::mix(outgoing_.centerY, displayed_.centerY, amount);
         displayed_.blink =
             mimoMath::mix(outgoing_.blink, displayed_.blink, amount);
-        displayed_.dizzy =
-            mimoMath::mix(outgoing_.dizzy, displayed_.dizzy, amount);
     } else {
         handoffMs_ = 0;
     }
@@ -2102,39 +2017,14 @@ void MimoFace::render(uint32_t nowMs) {
     displayed_.right.x += extraSeparation * 0.5f;
 
     const DisplayedFace &face = displayed_;
-    DirtyRect leftBounds = eyeBounds(face.left, face.centerX, face.centerY, face.blink);
-    DirtyRect rightBounds = eyeBounds(face.right, face.centerX, face.centerY, face.blink);
-    const DirtyRect leftEyeBounds = leftBounds;
-    const DirtyRect rightEyeBounds = rightBounds;
-    const uint8_t lightningPeriodSlots = shakeIntensity_ > 0.55f ? 7 : 12;
-    const bool leftLightning = face.dizzy >= 1.0f &&
-        (nowMs / 85) % lightningPeriodSlots <= 1;
-    const bool rightLightning = face.dizzy >= 1.0f &&
-        (nowMs / 85 + lightningPeriodSlots / 2) %
-            lightningPeriodSlots <= 1;
-    if (leftLightning || rightLightning) {
-        const auto expandForLightning = [width, height](DirtyRect &bounds) {
-            constexpr int kEffectPadding = 28;
-            const int left = std::max(0, bounds.x - kEffectPadding);
-            const int top = std::max(0, bounds.y - kEffectPadding);
-            const int right =
-                std::min(width, bounds.x + bounds.width + kEffectPadding);
-            const int bottom =
-                std::min(height, bounds.y + bounds.height + kEffectPadding);
-            bounds = {static_cast<int16_t>(left), static_cast<int16_t>(top),
-                      static_cast<int16_t>(right - left),
-                      static_cast<int16_t>(bottom - top), true};
-        };
-        if (leftLightning)
-            expandForLightning(leftBounds);
-        if (rightLightning)
-            expandForLightning(rightBounds);
-    }
-
+    const DirtyRect leftBounds =
+        eyeBounds(face.left, face.centerX, face.centerY, face.blink);
+    const DirtyRect rightBounds =
+        eyeBounds(face.right, face.centerX, face.centerY, face.blink);
     const size_t leftPixels =
-        static_cast<size_t>(leftEyeBounds.width) * leftEyeBounds.height;
+        static_cast<size_t>(leftBounds.width) * leftBounds.height;
     const size_t rightPixels =
-        static_cast<size_t>(rightEyeBounds.width) * rightEyeBounds.height;
+        static_cast<size_t>(rightBounds.width) * rightBounds.height;
     const bool bufferedEyesReady =
         eyePixels_ &&
         eyePixelCapacity_ >= std::max(leftPixels, rightPixels);
@@ -2146,41 +2036,25 @@ void MimoFace::render(uint32_t nowMs) {
     } else if (bufferedEyesReady) {
         // The buffered eye image writes black over its whole current bounds.
         // Clear only old pixels outside those bounds before drawing either eye.
-        clearUncoveredPrevious(previousLeftBounds_, leftEyeBounds);
-        clearUncoveredPrevious(previousRightBounds_, rightEyeBounds);
+        clearUncoveredPrevious(previousLeftBounds_, leftBounds);
+        clearUncoveredPrevious(previousRightBounds_, rightBounds);
     } else {
         // The direct-draw fallback does not overwrite its whole bounds.
         clearDirtyRect(previousLeftBounds_);
         clearDirtyRect(previousRightBounds_);
     }
     // Copy eye pixels in panel orientation to use the framebuffer's fast
-    // row-copy path, then restore rotation for effects and touch coordinates.
+    // row-copy path, then restore rotation for touch coordinates.
     const bool physicalCopy =
         M5.getBoard() == m5::board_t::board_M5StopWatch &&
         M5.Display.getPanel()->getAutoDisplay() &&
         M5.Display.getRotation() == 2;
     if (physicalCopy)
         M5.Display.setRotation(0);
-    const bool leftBuffered = drawEye(face.left, face.centerX, face.centerY,
-                                      face.blink, -1, nowMs, face.dizzy,
-                                      physicalCopy);
-    const bool rightBuffered = drawEye(face.right, face.centerX, face.centerY,
-                                       face.blink, 1, nowMs, face.dizzy,
-                                       physicalCopy);
+    drawEye(face.left, face.centerX, face.centerY, face.blink, physicalCopy);
+    drawEye(face.right, face.centerX, face.centerY, face.blink, physicalCopy);
     if (physicalCopy)
         M5.Display.setRotation(2);
-    if (face.dizzy > 0) {
-        if (!leftBuffered)
-            drawDizzyEyePattern(face.left, face.centerX, face.centerY, -1,
-                                nowMs, face.dizzy, nullptr, false);
-        if (!rightBuffered)
-            drawDizzyEyePattern(face.right, face.centerX, face.centerY, 1,
-                                nowMs, face.dizzy, nullptr, false);
-        if (leftLightning)
-            drawDizzyLightning(face.left, face.centerX, face.centerY, -1);
-        if (rightLightning)
-            drawDizzyLightning(face.right, face.centerX, face.centerY, 1);
-    }
     waitForDisplayRefresh();
     M5.Display.endWrite();
 
