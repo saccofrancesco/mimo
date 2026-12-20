@@ -102,10 +102,11 @@ constexpr MimoFace::MotionProfile kHappyMotion = makeMotion(
     oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
     oscillator(1.0f, 0.003f, 2.1f, kPi), 180, 300);
 
+// Keep the stare fixed. A shallow breath moves the face under the glare.
 constexpr MimoFace::MotionProfile kAngryMotion =
-    makeMotion(oscillator(0.0f, 2.0f, 22.0f), oscillator(1.5f, 2.0f, 3.0f),
-               oscillator(0.0f, 3.6f, 32.0f), oscillator(0.0f, 0.8f, 2.0f),
-               oscillator(1.0f, 0.004f, 2.0f), 150, 220);
+    makeMotion(oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 2.8f, 3.6f),
+               oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+               oscillator(1.0f, 0.004f, 3.6f, kPi), 160, 300);
 
 constexpr MimoFace::MotionProfile kSurprisedMotion = makeMotion(
     oscillator(0.0f, 1.5f, 2.2f), oscillator(-1.0f, 3.0f, 2.0f),
@@ -159,8 +160,6 @@ constexpr MimoFace::MotionProfile kSadMotion =
 
 constexpr MimoFace::BlinkSettings kNaturalBlink = {true, 2600, 3400,
                                                    6200, 112,  168};
-constexpr MimoFace::BlinkSettings kFocusedBlink = {true, 2100, 2800,
-                                                   5000, 76,   116};
 // Blink in the quiet hold after the second sound.
 constexpr MimoFace::BlinkSettings kListeningBlink = {true, 2650, 3600,
                                                      5500, 80,   135};
@@ -513,28 +512,48 @@ constexpr MimoFace::Keyframe kConfusedFrames[] = {
      400, 150, MimoFace::Easing::Smooth},
 };
 
-// Draw back in disbelief, screw the lids down, then shove forward.
+// Angry: 207 frames at 60 fps, starting when the hold registers.
+// The windup closes the eyes. Skip automatic blinks during the glare.
 constexpr MimoFace::Keyframe kAngryFrames[] = {
-    // Recoil from the offending finger.
-    {makePose(eye(-185, -4, 192, 295, 0, 8, 0.18f, 0, 0),
-              eye(185, -4, 192, 280, 0, -8, 0.18f, 0, 0),
-              0.88f, 0, -14, 0, 0, 0),
-     250, 200, MimoFace::Easing::Gather},
-    // Wind up behind nearly closed lids.
-    {makePose(eye(-161, 0, 226, 100, 0, 26, 0.49f, 0, 0),
-              eye(163, 0, 226, 110, 0, -25, 0.49f, 0, 0),
-              0.99f, 0, 19, 0, 0, 0),
-     290, 180, MimoFace::Easing::Gather},
-    // Lunge and plant the glare.
-    {makePose(eye(-158, -3, 226, 270, 0, 29, 0.43f, 0, -0.22f),
-              eye(158, -3, 226, 260, 0, -28, 0.42f, 0, -0.22f),
-              1.1f, 0, 4, 0, 0, 0),
-     130, 800, MimoFace::Easing::Brake},
-    // Keep the grudge while easing back.
-    {makePose(eye(-167, 3, 217, 203, 0, 24, 0.4f, 0, 0),
-              eye(169, 2, 219, 211, 0, -23, 0.38f, 0, 0),
-              1.03f, 0, 8, 0, 0, 0),
-     550, 550, MimoFace::Easing::Smooth},
+    // F15: recoil from the finger. One lid drops before the other.
+    {makePose(eye(-186, -5, 194, 297, 2, 6, 0.08f),
+              eye(185, 3, 206, 232, 2, -12, 0.18f),
+              0.89f, -5, -24, -2, -2, -2),
+     250, 100, MimoFace::Easing::Smooth},
+    // F36: pull the inner corners down and brace for the lunge.
+    {makePose(eye(-169, 6, 234, 44, -9, 18),
+              eye(169, 7, 231, 47, -8, -19),
+              0.949f, 0, 29, 0, 4, 0),
+     250, 100, MimoFace::Easing::Gather},
+    // F51: snap forward past the resting glare.
+    {makePose(eye(-163, -4, 220, 279, 2, 29, 0.32f, 0.11f, 0.04f),
+              eye(163, -4, 220, 279, 2, -29, 0.32f, -0.11f, 0.04f),
+              1.14f, 0, -16, 0, -2, 0),
+     150, 0, MimoFace::Easing::Brake},
+    // F63: plant the weight and hold eye contact.
+    {makePose(eye(-166, 0, 221, 239, 1, 25, 0.34f, 0.1f, 0.06f),
+              eye(166, 0, 221, 239, 1, -25, 0.34f, -0.1f, 0.06f),
+              1.066f, 0, -6, 0, 1, 0),
+     200, 650, MimoFace::Easing::Smooth},
+    // F111: pinch one lid first in a second warning.
+    {makePose(eye(-166, 3, 225, 171, 1, 27, 0.31f, 0.12f, 0.07f),
+              eye(166, 0, 221, 211, 1, -25, 0.33f, -0.1f, 0.06f),
+              1.074f, -3, -3, -1, 1, -1),
+     150, 0, MimoFace::Easing::Smooth},
+    // F123: the other lid follows as the head tips down.
+    {makePose(eye(-166, 2, 226, 159, 1, 24, 0.31f, 0.1f, 0.04f),
+              eye(166, 3, 224, 162, 1, -24, 0.31f, -0.1f, 0.04f),
+              1.085f, 0, 5, 0, 3, 0),
+     200, 450, MimoFace::Easing::Smooth},
+    // F177: back away, still frowning.
+    {makePose(eye(-178, 2, 212, 219, 2, 15, 0.23f),
+              eye(178, 1, 209, 229, 2, -16, 0.22f),
+              0.988f, 0, -9, 0, 0, 1),
+     450, 250, MimoFace::Easing::Smooth},
+    // F207: let the lids soften last before handing back to the base pose.
+    {makePose(eye(-185, 1, 205, 244, 2, 8, 0.12f),
+              eye(185, 4, 202, 231, 2, -9, 0.14f)),
+     250, 0, MimoFace::Easing::Smooth},
 };
 
 // Flinch shut, shoot upward, then freeze with round eyes.
@@ -693,8 +712,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {kConfusedFrames, frameCount(kConfusedFrames), MimoFace::PlaybackMode::Once,
      kNoBlink, kConfusedMotion, false},
     {kAngryFrames, frameCount(kAngryFrames), MimoFace::PlaybackMode::Once,
-     kFocusedBlink,
-     kAngryMotion, false},
+     kNoBlink, kAngryMotion, false},
     {kSurprisedFrames, frameCount(kSurprisedFrames),
      MimoFace::PlaybackMode::Once, kNoBlink, kSurprisedMotion, false},
     {kSadFrames, frameCount(kSadFrames), MimoFace::PlaybackMode::Once,
