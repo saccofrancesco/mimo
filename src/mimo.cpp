@@ -140,10 +140,11 @@ constexpr MimoFace::MotionProfile kCuriousMotion =
                oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
                oscillator(1.0f, 0.004f, 1.5f, kPi), 200, 320);
 
+// Keep the pauses still enough to see which eye moves first.
 constexpr MimoFace::MotionProfile kConfusedMotion =
-    makeMotion(oscillator(0.0f, 6.0f, 4.2f), oscillator(0.0f, 2.0f, 1.1f),
-               oscillator(0.0f, 3.5f, 3.8f), oscillator(0.0f, 1.5f, 1.3f),
-               oscillator(1.0f, 0.004f, 1.0f), 170, 320);
+    makeMotion(oscillator(0.0f, 0.9f, 1.3f), oscillator(0.0f, 2.4f, 1.5f),
+               oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+               oscillator(1.0f, 0.003f, 1.5f, kPi), 180, 320);
 
 // Keep the pupils steady in flight. A quick breath carries the final grin.
 constexpr MimoFace::MotionProfile kExcitedMotion =
@@ -462,28 +463,54 @@ constexpr MimoFace::Keyframe kCuriousFrames[] = {
      550, 400, MimoFace::Easing::Smooth},
 };
 
-// One eye challenges the other, then both look inward.
+// Confused: 264 frames at 60 fps. Arrival frames refer to the repeating
+// cycle. The blink is part of the performance so it always punctuates the swap.
 constexpr MimoFace::Keyframe kConfusedFrames[] = {
-    // One eye asks; the other refuses.
-    {makePose(eye(-185, -10, 180, 340, 0, -9, 0, 0.32f, 0),
-              eye(181, 9, 225, 110, 2, 8, 0.4f, -0.3f, 0),
-              1, 0, -5, 0, 0, -11),
-     260, 430, MimoFace::Easing::Brake},
-    // Both focus on the impossible middle.
-    {makePose(eye(-181, 0, 207, 145, 2, 4, 0.22f, 0.8f, 0),
-              eye(181, 0, 211, 145, 2, -4, 0.24f, -0.8f, 0),
-              1, 0, -8, 0, 0, 0),
-     130, 180, MimoFace::Easing::Snappy},
-    // Swap the question to the other eye.
-    {makePose(eye(-182, 10, 222, 105, 2, -7, 0.4f, 0.2f, 0),
-              eye(182, -11, 180, 340, 0, 8, 0, -0.2f, 0),
-              1, 3, -3, 0, 0, 12),
-     320, 500, MimoFace::Easing::Brake},
-    // Try to agree, but keep a crooked stare.
-    {makePose(eye(-170, 1, 211, 210, 1, -7, 0.28f, 0.53f, 0),
-              eye(170, 2, 202, 255, 1, 5, 0.1f, -0.51f, 0),
-              1, 0, 1, 0, 0, 4),
-     440, 600, MimoFace::Easing::Smooth},
+    // F12: stop short. Only the right eye seems to have noticed.
+    {makePose(eye(-188, -2, 198, 279, 3, -1),
+              eye(187, 6, 212, 207, 2, 5, 0.15f, -0.57f, -0.08f),
+              0.97f, 0, -13),
+     200, 100, MimoFace::Easing::Smooth},
+    // F36: raise the left eye as the right lid bears down.
+    {makePose(eye(-183, -8, 184, 329, 2, -6, 0, 0.08f, 0.04f),
+              eye(184, 9, 221, 146, 3, 5, 0.2f, -0.57f, 0.09f),
+              0.985f, -9, -10, -3, -1, 9),
+     300, 450, MimoFace::Easing::Brake},
+    // F72: the left pupil catches the right one staring.
+    {makePose(eye(-183, -8, 186, 312, 2, -6, 0, 0.76f, 0.26f),
+              eye(184, 8, 218, 164, 3, 5, 0.16f, -0.68f, -0.02f),
+              0.985f, -9, -10, -3, -1, 9),
+     150, 150, MimoFace::Easing::Brake},
+    // F93: dip through center and try to focus on the same spot.
+    {makePose(eye(-166, 4, 211, 192, 3, -2, 0.1f, 0.82f, 0.08f),
+              eye(166, 4, 211, 192, 3, 2, 0.1f, -0.82f, 0.08f),
+              1.022f, 0, 18, 0, 3, 0),
+     200, 200, MimoFace::Easing::Smooth},
+    // F120: now the other eye has the question.
+    {makePose(eye(-183, 9, 222, 146, 3, -5, 0.2f, 0.55f, 0.08f),
+              eye(184, -9, 183, 336, 2, 6, 0, -0.08f, 0.03f),
+              1, 12, -9, 3, -1, -11),
+     250, 450, MimoFace::Easing::Brake},
+    // F153: shut both eyes to clear the confusion.
+    {makePose(eye(-183, 5, 220, 22, -24, -2),
+              eye(183, 4, 217, 24, -23, 2),
+              0.98f, 6, 8, 1, 1, -5),
+     100, 50, MimoFace::Easing::Smooth},
+    // F165: look straight ahead. Hold the blank stare.
+    {makePose(eye(-188, 0, 194, 291, 2),
+              eye(188, 0, 194, 291, 2),
+              0.974f, 0, -10),
+     150, 300, MimoFace::Easing::Brake},
+    // F201: one lid slowly gives up again.
+    {makePose(eye(-184, 6, 215, 173, 3, -5, 0.19f, 0.28f, 0.08f),
+              eye(186, -5, 189, 301, 3, 4, 0, -0.12f, 0),
+              1.012f, 5, -4, 1, 0, -6),
+     300, 500, MimoFace::Easing::Gather},
+    // F255: ease out with a hint of doubt for the return to Idle.
+    {makePose(eye(-189, 2, 204, 241, 3, -2, 0.06f, 0.09f, 0),
+              eye(189, -2, 196, 277, 3, 2, 0, -0.04f, 0),
+              1, 0, -8, 0, 0, -2),
+     400, 150, MimoFace::Easing::Smooth},
 };
 
 // Draw back in disbelief, screw the lids down, then shove forward.
@@ -664,7 +691,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {kCuriousFrames, frameCount(kCuriousFrames), MimoFace::PlaybackMode::Once,
      kCuriousBlink, kCuriousMotion, false},
     {kConfusedFrames, frameCount(kConfusedFrames), MimoFace::PlaybackMode::Once,
-     kFocusedBlink, kConfusedMotion, false},
+     kNoBlink, kConfusedMotion, false},
     {kAngryFrames, frameCount(kAngryFrames), MimoFace::PlaybackMode::Once,
      kFocusedBlink,
      kAngryMotion, false},
