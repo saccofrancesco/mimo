@@ -154,10 +154,11 @@ constexpr MimoFace::MotionProfile kExcitedMotion =
                oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
                oscillator(1.0f, 0.005f, 5.2f, kPi), 160, 240);
 
+// A shallow breath under the bowed pose. The keyframes direct the gaze.
 constexpr MimoFace::MotionProfile kSadMotion =
-    makeMotion(oscillator(0.0f, 1.2f, 0.55f), oscillator(8.0f, 3.5f, 0.72f),
-               oscillator(0.0f, 1.2f, 0.48f), oscillator(2.0f, 1.0f, 0.5f),
-               oscillator(1.0f, 0.0025f, 0.62f), 300, 460);
+    makeMotion(oscillator(0.0f, 0.8f, 0.75f), oscillator(0.0f, 3.2f, 1.25f),
+               oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+               oscillator(1.0f, 0.003f, 1.25f, kPi), 320, 460);
 
 constexpr MimoFace::BlinkSettings kNaturalBlink = {true, 2600, 3400,
                                                    6200, 112,  168};
@@ -166,8 +167,6 @@ constexpr MimoFace::BlinkSettings kListeningBlink = {true, 2650, 3600,
                                                      5500, 80,   135};
 constexpr MimoFace::BlinkSettings kCuriousBlink = {true, 2500, 3700,
                                                    4100, 75,   125};
-constexpr MimoFace::BlinkSettings kSoftBlink = {true, 1800, 3200,
-                                                5600, 130,  190};
 constexpr MimoFace::BlinkSettings kNoBlink = {false, 0, 0, 0, 0, 0};
 
 // Idle breath, 216 frames at 60 fps. Frame zero starts at the end of
@@ -607,28 +606,55 @@ constexpr MimoFace::Keyframe kSurprisedFrames[] = {
      450, 200, MimoFace::Easing::Smooth},
 };
 
-// Try to look up, then let the gaze and the head fall separately.
+// Sad: 309 frames at 60 fps. Arrival frames describe the repeating cycle.
+// Let the eyes break contact and find the viewer again before the head moves.
+// The slow blink belongs to the sigh, so its timing is part of the poses.
 constexpr MimoFace::Keyframe kSadFrames[] = {
-    // Make a small attempt to look brave.
-    {makePose(eye(-178, -2, 197, 246, 0, -22, 0.14f, 0, -0.65f),
-              eye(178, 0, 197, 250, 0, 21, 0.14f, 0, -0.65f),
-              1, 0, -15, 0, 0, 0),
-     420, 500, MimoFace::Easing::Smooth},
-    // The pupils fall before the head does.
-    {makePose(eye(-175, 5, 211, 222, 0, -17, 0.3f, 0, 0.85f),
-              eye(177, 7, 209, 211, 0, 16, 0.35f, 0, 0.85f),
-              1, 0, -5, 0, 0, 0),
-     180, 260, MimoFace::Easing::Fall},
-    // Let the whole weight sag.
-    {makePose(eye(-169, 7, 213, 150, -8, -23, 0.32f, 0, 0.5f),
-              eye(172, 10, 209, 135, -9, 21, 0.33f, 0, 0.52f),
-              0.96f, -8, 52, -3, 10, -3),
-     760, 650, MimoFace::Easing::Gather},
-    // A tired exhale leaves the eyes uneven.
-    {makePose(eye(-171, 7, 210, 165, -7, -15, 0.36f, -0.1f, 0.42f),
-              eye(171, 9, 212, 140, -8, 14, 0.42f, -0.1f, 0.43f),
-              0.97f, -5, 42, -2, 5, -2),
-     850, 850, MimoFace::Easing::Smooth},
+    // F24: lift the inner corners and hold a tentative, wide-eyed look.
+    {makePose(eye(-180, -3, 203, 281, -3, -17, 0.1f, 0.12f, -0.18f, 1.2f),
+              eye(181, 1, 200, 264, -3, 16, 0.12f, -0.1f, -0.16f, 1.2f),
+              0.985f, 0, -17, 0, -2, 0),
+     400, 350, MimoFace::Easing::Smooth},
+    // F57: glance down and away, holding the head up for one more beat.
+    {makePose(eye(-180, 0, 205, 255, -4, -18, 0.15f, -0.29f, 0.58f, 1.1f),
+              eye(181, 4, 204, 239, -4, 17, 0.18f, -0.38f, 0.55f, 1.1f),
+              0.985f, 0, -17, 0, -2, 0),
+     200, 200, MimoFace::Easing::Brake},
+    // F96: the head gives way, drifting after the eyes.
+    {makePose(eye(-175, 6, 215, 187, -8, -20, 0.21f, -0.22f, 0.45f),
+              eye(177, 8, 211, 170, -8, 19, 0.25f, -0.3f, 0.42f),
+              0.961f, -12, 27, -5, 5, -2),
+     450, 0, MimoFace::Easing::Fall},
+    // F111: settle lower, letting the right lid droop a little farther.
+    {makePose(eye(-174, 7, 217, 171, -9, -21, 0.23f, -0.16f, 0.38f),
+              eye(176, 9, 215, 152, -9, 19, 0.26f, -0.24f, 0.35f),
+              0.946f, -17, 51, -6, 9, -3),
+     250, 450, MimoFace::Easing::Brake},
+    // F150: close into two drooping arcs at the bottom of the sigh.
+    {makePose(eye(-175, 8, 219, 24, -23, -12),
+              eye(176, 9, 218, 22, -21, 11),
+              0.94f, -16, 62, -5, 10, -2),
+     200, 200, MimoFace::Easing::Smooth},
+    // F183: reopen reluctantly, still looking down.
+    {makePose(eye(-176, 5, 211, 206, -6, -18, 0.18f, -0.1f, 0.38f, 1.06f),
+              eye(177, 8, 213, 183, -7, 17, 0.23f, -0.18f, 0.36f, 1.06f),
+              0.954f, -12, 45, -4, 7, -2),
+     350, 400, MimoFace::Easing::Smooth},
+    // F219: look back up from under the lids without lifting the head.
+    {makePose(eye(-176, 1, 206, 253, -4, -20, 0.06f, 0.24f, -0.32f, 1.18f),
+              eye(177, 4, 205, 235, -5, 18, 0.07f, 0.04f, -0.3f, 1.18f),
+              0.954f, -12, 45, -4, 7, -2),
+     200, 350, MimoFace::Easing::Brake},
+    // F273: take a breath and slowly meet the viewer halfway.
+    {makePose(eye(-181, 1, 206, 264, -3, -15, 0.1f, 0.13f, -0.16f, 1.15f),
+              eye(182, 4, 203, 249, -3, 14, 0.13f, -0.06f, -0.14f, 1.15f),
+              0.982f, -3, 6, -1, 2, -1),
+     550, 250, MimoFace::Easing::Smooth},
+    // F309: soften the tilt, leaving a trace of sadness on the return.
+    {makePose(eye(-187, 1, 203, 266, 0, -8, 0.06f, 0.05f, 0, 1.06f),
+              eye(188, 5, 201, 249, 0, 7, 0.08f, -0.04f, 0, 1.06f),
+              0.995f, 0, -3),
+     350, 0, MimoFace::Easing::Smooth},
 };
 
 // Nod off, peek through one lid, then give in.
@@ -743,7 +769,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {kSurprisedFrames, frameCount(kSurprisedFrames),
      MimoFace::PlaybackMode::Once, kNoBlink, kSurprisedMotion, false},
     {kSadFrames, frameCount(kSadFrames), MimoFace::PlaybackMode::Once,
-     kSoftBlink, kSadMotion,
+     kNoBlink, kSadMotion,
      false},
     {kSleepyFrames, frameCount(kSleepyFrames), MimoFace::PlaybackMode::Once,
      kNoBlink,
