@@ -24,10 +24,6 @@ constexpr uint16_t kAmbientEntryMs = 380;
 constexpr uint8_t kDoubleBlinkPercent = 40;
 constexpr uint32_t kAmbientRestMinMs = 2500;
 constexpr uint32_t kAmbientRestMaxMs = 5500;
-constexpr uint32_t kActivityRestMinMs = 55000;
-constexpr uint32_t kActivityRestMaxMs = 90000;
-constexpr uint32_t kWinkRetryMinMs = 12000;
-constexpr uint32_t kWinkRetryMaxMs = 20000;
 constexpr uint16_t kBackground = TFT_BLACK;
 constexpr uint16_t kEyeColor = TFT_WHITE;
 // Gray outlines separate the moving rings and sparks in the dizzy effect.
@@ -477,164 +473,6 @@ constexpr MimoFace::Keyframe kDizzyFrames[] = {
      380, 80, MimoFace::Easing::Smooth},
 };
 
-using Easing = MimoFace::Easing;
-
-constexpr MimoFace::Keyframe kSkepticalFrames[] = {
-    {makePose(eye(-189, -6, 199, 282, 1, -3, 0, 0.24f),
-              eye(189, 12, 208, 192, 3, 7, 0.22f, 0.32f)),
-     230, 160, Easing::Brake},
-    {makePose(eye(-186, -11, 198, 284, 1, -4, 0, 0.25f),
-              eye(186, 16, 215, 106, -3, 9, 0.42f, 0.36f),
-              0.92f, -23, 10, 6, -7, 7),
-     540, 610, Easing::Gather},
-    {makePose(eye(-189, -9, 198, 280, 1, -4, 0, 0.53f),
-              eye(189, 10, 215, 131, -3, 7, 0.30f, 0.5f),
-              0.96f, -9, 0, 2, -3, 4),
-     250, 600, Easing::Brake},
-};
-
-constexpr auto kFocusedPose =
-    makePose(eye(-182, 13, 210, 145, 2, 8, 0.34f, 0, -0.10f),
-             eye(182, 10, 207, 151, 2, -8, 0.33f, 0, -0.10f),
-             0.98f, 0, 40, 0, 5, 0);
-
-constexpr MimoFace::Keyframe kDeterminedFrames[] = {
-    {makePose(eye(-187, 7, 205, 211, 2, 4, 0.16f),
-              eye(187, 5, 205, 218, 2, -4, 0.14f),
-              1, 0, 17),
-     220, 150, Easing::Smooth},
-    {kFocusedPose, 360, 540, Easing::Gather},
-    {makePose(eye(-178, 13, 212, 147, 2, 8, 0.34f),
-              eye(178, 8, 209, 157, 2, -8, 0.30f),
-              1, 8, 34, 3, 3, -2),
-     120, 640, Easing::Brake},
-};
-
-constexpr auto kSheepishSmile =
-    makePose(eye(-186, 8, 219, 87, 30, -4, 0),
-             eye(186, 3, 195, 190, 12, 4, 0.16f, 0.52f),
-             0.96f, -8, 19, -6, 1, -5);
-
-constexpr MimoFace::Keyframe kSheepishFrames[] = {
-    {makePose(eye(-190, 1, 192, 277), eye(190, 2, 193, 265),
-              0.96f, 0, 12),
-     220, 420, Easing::Brake},
-    {makePose(eye(-190, 4, 197, 210, 4, -2, 0.12f, 0.70f),
-              eye(190, 6, 195, 232, 9, 3, 0.11f, 0.75f),
-              0.96f, -9, 19, -5, 0, -3),
-     150, 300, Easing::Snappy},
-    {kSheepishSmile, 420, 810, Easing::Smooth},
-};
-
-constexpr auto kContentLeft = eye(-184, 4, 216, 184, 15, -3, 0.13f);
-constexpr auto kContentRight = eye(185, 7, 208, 171, 13, 3, 0.15f);
-constexpr MimoFace::Keyframe kContentFrames[] = {
-    {makePose(eye(-185, -4, 203, 258, 3, -2),
-              eye(185, -2, 201, 244, 4, 2),
-              1, 0, -14),
-     440, 160, Easing::Smooth},
-    {makePose(kContentLeft, kContentRight, 0.98f, 0, 30),
-     780, 730, Easing::Brake},
-    {makePose(kContentLeft, kContentRight, 0.99f, 0, 25),
-     700, 650, Easing::Smooth},
-};
-
-// The first attempt closes both eyes. The shorter cut ends at the awkward
-// pause, giving the later retry something to pick up.
-constexpr uint8_t kFailedWinkFrameCount = 4;
-constexpr auto kWinkPose =
-    makePose(eye(-183, 14, 220, 19, -16, -3),
-             eye(187, -9, 202, 284, 4, 2, 0, 0.12f),
-             1, 0, -8, 2, -3, -4);
-constexpr MimoFace::Keyframe kPractiseWinkFrames[] = {
-    {kFocusedPose, 320, 300, Easing::Gather},
-    {makePose(eye(-182, 13, 221, 16, -17), eye(183, 6, 210, 110, -5),
-              0.98f, 0, 16),
-     190, 90, Easing::Gather},
-    {makePose(eye(-182, 14, 221, 16, -17), eye(183, 14, 220, 16, -17),
-              0.97f, 0, 21),
-     100, 220, Easing::Snappy},
-    {kSheepishSmile, 250, 650, Easing::Brake},
-    {kFocusedPose, 400, 420, Easing::Gather},
-    {makePose(eye(-183, 14, 221, 34, -12),
-              eye(185, 4, 205, 130, 0, 0, 0.26f),
-              1, 0, 9),
-     250, 130, Easing::Gather},
-    {kWinkPose, 160, 820, Easing::Snappy},
-    {makePose(kContentLeft, kContentRight, 1, 0, 4),
-     280, 470, Easing::Brake},
-};
-
-constexpr MimoFace::Keyframe kWinkRetryFrames[] = {
-    {kFocusedPose, 310, 260, Easing::Gather},
-    {kWinkPose, 220, 690, Easing::Brake},
-    {makePose(kContentLeft, kContentRight, 1, 0, 4),
-     300, 450, Easing::Smooth},
-};
-
-// Mimo settles low in the dial, shifts its weight, then stays for a breath.
-constexpr MimoFace::Keyframe kGetComfortableFrames[] = {
-    {makePose(eye(-180, 8, 204, 239, 0, -2, 0, 0, 0.58f),
-              eye(181, 9, 200, 236, 0, 2, 0, 0, 0.62f),
-              0.94f, 0, 65, 0, 8),
-     360, 250, Easing::Brake},
-    {makePose(eye(-175, 27, 222, 147, 11, -4),
-              eye(181, -20, 198, 227, 5, 4),
-              0.83f, -46, 267, 0, 8, -8),
-     640, 450, Easing::Fall},
-    {makePose(kContentLeft, kContentRight, 0.86f, 43, 220, 4, 1, 3),
-     450, 470, Easing::Brake},
-    {makePose(kContentLeft, kContentRight, 0.85f, 35, 249, 1, 0, 0),
-     240, 450, Easing::Brake},
-    {makePose(kContentLeft, kContentRight, 0.89f, 35, 239, 1, 0, 0),
-     1050, 250, Easing::Smooth},
-    {makePose(kContentLeft, kContentRight, 0.86f, 35, 246, 1, 0, 0),
-     950, 450, Easing::Smooth},
-};
-
-constexpr auto kBelowRim =
-    makePose(eye(-170, 0, 194, 200), eye(170, 0, 196, 208),
-             0.78f, 12, 735);
-constexpr MimoFace::Keyframe kCheckUnderneathFrames[] = {
-    {makePose(eye(-182, 10, 196, 252, 1, 0, 0, 0.10f, 0.63f),
-              eye(182, 8, 200, 280, 1, 0, 0, 0.08f, 0.66f),
-              0.95f, 0, 70, 0, 10),
-     360, 410, Easing::Brake},
-    {makePose(eye(-165, 6, 190, 196), eye(165, 5, 193, 213),
-              0.80f, 12, 466),
-     770, 360, Easing::Brake},
-    {kBelowRim, 420, 730, Easing::Fall},
-    {makePose(eye(-170, 300, 194, 200),
-              eye(170, -79, 205, 207, 2, -6, 0, -0.63f, -0.54f),
-              0.78f, 12, 460, -7, -4),
-     360, 540, Easing::Brake},
-    {kBelowRim, 270, 450, Easing::Fall},
-    {kSkepticalFrames[1].pose, 840, 700, Easing::Brake},
-};
-
-// Each twitch is followed by enough stillness to let the fake-out read.
-constexpr auto kItchRest = makePose(eye(-190, 0, 202, 280),
-                                    eye(190, 8, 197, 255));
-constexpr MimoFace::Keyframe kMovingItchFrames[] = {
-    {kItchRest, 230, 400, Easing::Smooth},
-    {makePose(eye(-191, 6, 205, 138, -7, 9),
-              eye(190, 8, 197, 255)),
-     70, 50, Easing::Snappy},
-    {makePose(eye(-187, 12, 219, 22, -24, 5),
-              eye(189, 4, 195, 267, 0, 0, 0, -0.54f)),
-     130, 370, Easing::Gather},
-    {kItchRest, 300, 500, Easing::Smooth},
-    {makePose(eye(-190, 0, 202, 280, 0, 0, 0, 0.48f),
-              eye(191, 12, 200, 109, -8, -9)),
-     70, 360, Easing::Snappy},
-    {makePose(eye(-184, 13, 222, 18, -23, 4),
-              eye(184, 13, 222, 18, -21, -4),
-              0.96f, 0, 16),
-     170, 410, Easing::Gather},
-    {kSkepticalFrames[0].pose, 250, 720, Easing::Brake},
-    {kItchRest, 370, 460, Easing::Smooth},
-};
-
 // The pupils converge on the connector at the top of the port-up display,
 // then follow the face as it springs away from the contact.
 constexpr MimoFace::Keyframe kPlugInFrames[] = {
@@ -704,49 +542,11 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {kDizzyFrames, frameCount(kDizzyFrames), MimoFace::PlaybackMode::Once,
      kNoBlink,
      kDizzyMotion, false},
-    {kSkepticalFrames, frameCount(kSkepticalFrames), MimoFace::PlaybackMode::Once,
-     kNoBlink, kIdleMotion, false},
-    {kDeterminedFrames, frameCount(kDeterminedFrames),
-     MimoFace::PlaybackMode::Once, kNoBlink, kIdleMotion, false},
-    {kSheepishFrames, frameCount(kSheepishFrames), MimoFace::PlaybackMode::Once,
-     kNoBlink, kIdleMotion, false},
-    {kContentFrames, frameCount(kContentFrames), MimoFace::PlaybackMode::Once,
-     kSoftBlink, kIdleMotion, false},
-    {kPractiseWinkFrames, frameCount(kPractiseWinkFrames),
-     MimoFace::PlaybackMode::Once, kNoBlink, kIdleMotion, false},
-    {kGetComfortableFrames, frameCount(kGetComfortableFrames),
-     MimoFace::PlaybackMode::Once, kNoBlink, kIdleMotion, false},
-    {kCheckUnderneathFrames, frameCount(kCheckUnderneathFrames),
-     MimoFace::PlaybackMode::Once, kNoBlink, kIdleMotion, false},
-    {kMovingItchFrames, frameCount(kMovingItchFrames),
-     MimoFace::PlaybackMode::Once, kNoBlink, kIdleMotion, false},
-    {kPractiseWinkFrames, kFailedWinkFrameCount, MimoFace::PlaybackMode::Once,
-     kNoBlink, kIdleMotion, false},
-    {kWinkRetryFrames, frameCount(kWinkRetryFrames), MimoFace::PlaybackMode::Once,
-     kNoBlink, kIdleMotion, false},
 };
 
 static_assert(sizeof(kExpressions) / sizeof(kExpressions[0]) ==
                   static_cast<size_t>(ExpressionId::Count),
               "Expression catalog must match ExpressionId");
-
-constexpr bool isActivity(ExpressionId expression) {
-    return expression >= ExpressionId::PractiseWink &&
-           expression < ExpressionId::Count;
-}
-
-constexpr const char *kActivityNames[] = {
-    "wink", "comfortable", "underneath", "itch", "failed wink", "wink retry",
-};
-static_assert(sizeof(kActivityNames) / sizeof(kActivityNames[0]) ==
-                  static_cast<size_t>(ExpressionId::Count) -
-                      static_cast<size_t>(ExpressionId::PractiseWink),
-              "Activity names must match the activity clips");
-
-const char *activityName(ExpressionId expression) {
-    return kActivityNames[static_cast<size_t>(expression) -
-                          static_cast<size_t>(ExpressionId::PractiseWink)];
-}
 
 // Sampling helpers build idle attention and continuous motion between frames.
 float clamp01(float value) { return std::max(0.0f, std::min(1.0f, value)); }
@@ -1066,10 +866,6 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     if (!ready_)
         return;
 
-    if (isActivity(targetExpression_) && !playbackComplete_)
-        Serial.printf("Activity interrupted: %s\n",
-                      activityName(targetExpression_));
-
     // An input may interrupt between frames; start from the live pose.
     sampleCurrentPose(nowMs);
 
@@ -1078,15 +874,8 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     ambientScheduled_ = false;
     ambientPlaybackActive_ = false;
     observingActive_ = false;
-    if (isActivity(expression)) {
-        activityScheduled_ = false;
-        if (expression == ExpressionId::PractiseWink ||
-            expression == ExpressionId::WinkRetry)
-            winkRetryPending_ = false;
-        Serial.printf("Activity started: %s\n", activityName(expression));
-    }
     // Returning to the resting face is part of the preceding performance.
-    if (expression != ExpressionId::Idle && !isActivity(expression))
+    if (expression != ExpressionId::Idle)
         lastPlayedExpression_ = expression;
     targetExpression_ = expression;
     // show() keeps persistent expressions active, while direct play() callers
@@ -1191,13 +980,6 @@ void MimoFace::advanceTimeline(uint32_t nowMs) {
 
 void MimoFace::completePlayback(uint32_t nowMs) {
     playbackComplete_ = true;
-    if (isActivity(targetExpression_))
-        Serial.printf("Activity completed: %s\n",
-                      activityName(targetExpression_));
-    if (targetExpression_ == ExpressionId::FailedWink) {
-        winkRetryPending_ = true;
-        winkRetryAtMs_ = nowMs + random(kWinkRetryMinMs, kWinkRetryMaxMs + 1);
-    }
     if (returnToBase_) {
         play(baseExpression_, nowMs, spec(baseExpression_).defaultPlaybackMode,
              false);
@@ -1207,7 +989,7 @@ void MimoFace::completePlayback(uint32_t nowMs) {
 ExpressionId MimoFace::adjacentExpression(int8_t direction) const {
     int index = static_cast<int>(browseExpression_) + (direction < 0 ? -1 : 1);
     const int lastBrowsableExpression =
-        static_cast<int>(ExpressionId::PractiseWink) - 1;
+        static_cast<int>(ExpressionId::Count) - 1;
     if (index > lastBrowsableExpression)
         index = 1;
     if (index <= 0)
@@ -1216,9 +998,6 @@ ExpressionId MimoFace::adjacentExpression(int8_t direction) const {
 }
 
 bool MimoFace::showFromCommand(const String &rawCommand, uint32_t nowMs) {
-    if (!ready_)
-        return false;
-
     String command = rawCommand;
     command.trim();
     command.toLowerCase();
@@ -1240,23 +1019,6 @@ bool MimoFace::showFromCommand(const String &rawCommand, uint32_t nowMs) {
         hasPlaybackOverride = true;
         command.remove(0, 5);
         command.trim();
-    }
-
-    if (command.startsWith("activity ")) {
-        if (hasPlaybackOverride)
-            return false;
-        command.remove(0, 9);
-        command.trim();
-        for (size_t i = 0; i < sizeof(kActivityNames) / sizeof(kActivityNames[0]);
-             ++i) {
-            if (command == kActivityNames[i]) {
-                const auto activity = static_cast<ExpressionId>(
-                    static_cast<size_t>(ExpressionId::PractiseWink) + i);
-                play(activity, nowMs, PlaybackMode::Once, true);
-                return true;
-            }
-        }
-        return false;
     }
 
     ExpressionId expression = ExpressionId::Idle;
@@ -1284,14 +1046,6 @@ bool MimoFace::showFromCommand(const String &rawCommand, uint32_t nowMs) {
         expression = ExpressionId::Sleepy;
     } else if (command == "dizzy") {
         expression = ExpressionId::Dizzy;
-    } else if (command == "skeptical") {
-        expression = ExpressionId::Skeptical;
-    } else if (command == "determined") {
-        expression = ExpressionId::Determined;
-    } else if (command == "sheepish") {
-        expression = ExpressionId::Sheepish;
-    } else if (command == "content") {
-        expression = ExpressionId::Content;
     } else {
         return false;
     }
@@ -1379,9 +1133,6 @@ void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
 void MimoFace::reactToPowerConnection(uint32_t nowMs) {
     if (!ready_)
         return;
-    if (isActivity(targetExpression_))
-        play(baseExpression_, nowMs, spec(baseExpression_).defaultPlaybackMode,
-             false);
     chargingAnimationStartedMs_ = nowMs;
     chargingAnimationActive_ = true;
     ambientScheduled_ = false;
@@ -1572,25 +1323,6 @@ bool MimoFace::hasActiveAmbientInteraction() const {
 
 void MimoFace::startAmbientAction(uint32_t nowMs) {
     ambientScheduled_ = false;
-    if (winkRetryPending_ && mimoMath::deadlineReached(nowMs, winkRetryAtMs_)) {
-        play(ExpressionId::WinkRetry, nowMs, PlaybackMode::Once, true,
-             kAmbientEntryMs);
-        return;
-    }
-    if (mimoMath::deadlineReached(nowMs, nextActivityAtMs_)) {
-        lastActivityIndex_ = activitySelection_.next(
-            lastActivityIndex_, [](uint8_t limit) {
-                return static_cast<uint8_t>(random(limit));
-            });
-        auto activity = static_cast<ExpressionId>(
-            static_cast<uint8_t>(ExpressionId::PractiseWink) +
-            lastActivityIndex_);
-        if (activity == ExpressionId::PractiseWink && random(2) == 0)
-            activity = ExpressionId::FailedWink;
-        play(activity, nowMs, PlaybackMode::Once, true, kAmbientEntryMs);
-        return;
-    }
-
     uint8_t excluded = kAmbientChoiceCount;
     for (uint8_t i = 0; i < kAmbientChoiceCount; ++i) {
         if (kIdleChoices[i] == lastPlayedExpression_) excluded = i;
@@ -1616,8 +1348,6 @@ bool MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
                        float blink, int8_t side, uint32_t nowMs,
                        float dizzyStrength, bool physicalCopy) {
     const DirtyRect bounds = eyeBounds(eye, centerX, centerY, blink);
-    if (bounds.width == 0 || bounds.height == 0)
-        return false;
     const size_t pixelCount =
         static_cast<size_t>(bounds.width) * bounds.height;
     if (pixelCount > eyePixelCapacity_) {
@@ -2169,8 +1899,7 @@ void MimoFace::update(uint32_t nowMs) {
     const bool ambientInteraction = hasActiveAmbientInteraction();
     if (ambientInteraction) {
         ambientScheduled_ = false;
-        if (ambientPlaybackActive_ || observingActive_ ||
-            isActivity(targetExpression_)) {
+        if (ambientPlaybackActive_ || observingActive_) {
             play(baseExpression_, nowMs,
                  spec(baseExpression_).defaultPlaybackMode, false, 180);
         }
@@ -2180,11 +1909,6 @@ void MimoFace::update(uint32_t nowMs) {
     } else if (targetExpression_ == ExpressionId::Idle &&
                baseExpression_ == ExpressionId::Idle &&
                !observingActive_) {
-        if (!activityScheduled_) {
-            nextActivityAtMs_ = nowMs +
-                random(kActivityRestMinMs, kActivityRestMaxMs + 1);
-            activityScheduled_ = true;
-        }
         if (!ambientScheduled_) {
             // Rest is timed from completion, not the beginning of an action.
             nextAmbientAtMs_ = nowMs +
