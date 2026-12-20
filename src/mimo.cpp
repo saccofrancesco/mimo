@@ -63,8 +63,9 @@ constexpr float kShakeTravelY = 44.0f;
 // middle when positive. Lid and pupil coordinates are fractions of eye size.
 constexpr MimoFace::EyePose eye(float x, float y, float width, float height,
                                 float bend = 0, float angle = 0, float lid = 0,
-                                float pupilX = 0, float pupilY = 0) {
-    return {x, y, width, height, bend, angle, lid, pupilX, pupilY};
+                                float pupilX = 0, float pupilY = 0,
+                                float pupilScale = 1.0f) {
+    return {x, y, width, height, bend, angle, lid, pupilX, pupilY, pupilScale};
 }
 
 constexpr MimoFace::Pose makePose(const MimoFace::EyePose &left,
@@ -108,10 +109,10 @@ constexpr MimoFace::MotionProfile kAngryMotion =
                oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
                oscillator(1.0f, 0.004f, 3.6f, kPi), 160, 300);
 
+// Suspend breathing during the double take. Input tracking stays live.
 constexpr MimoFace::MotionProfile kSurprisedMotion = makeMotion(
-    oscillator(0.0f, 1.5f, 2.2f), oscillator(-1.0f, 3.0f, 2.0f),
-    oscillator(0.0f, 1.5f, 1.4f), oscillator(0.0f, 1.0f, 1.2f, kPi * 0.5f),
-    oscillator(1.0f, 0.004f, 4.0f), 120, 260);
+    oscillator(0, 0, 0), oscillator(0, 0, 0), oscillator(0, 0, 0),
+    oscillator(0, 0, 0), oscillator(1, 0, 0), 120, 400);
 
 constexpr MimoFace::MotionProfile kSleepyMotion =
     makeMotion(oscillator(0.0f, 0.0f, 0.0f), oscillator(9.0f, 4.0f, 0.9f),
@@ -556,28 +557,54 @@ constexpr MimoFace::Keyframe kAngryFrames[] = {
      250, 0, MimoFace::Easing::Smooth},
 };
 
-// Flinch shut, shoot upward, then freeze with round eyes.
+// Surprised: 180 frames at 60 fps. Arrival frames use the standard entry.
+// A swipe blends into the first pose faster. The last eye argument controls
+// pupil size independently of the face moving toward or away from us.
 constexpr MimoFace::Keyframe kSurprisedFrames[] = {
-    // Flinch into a tight crease.
-    {makePose(eye(-183, 0, 227, 25, -17, 0, 0, 0, 0),
-              eye(183, 1, 225, 30, -16, 0, 0, 0, 0),
-              0.98f, 0, 18, 0, 0, 0),
-     100, 70, MimoFace::Easing::Snappy},
-    // Pop tall before the brain catches up.
-    {makePose(eye(-182, -8, 158, 375, 0, 0, 0, 0, 0),
-              eye(182, -12, 170, 390, 0, 0, 0, 0, 0),
-              1, 0, -48, 0, 0, 0),
-     100, 110, MimoFace::Easing::Brake},
-    // Freeze round; let the silence carry it.
-    {makePose(eye(-186, -4, 265, 285, 0, 0, 0, 0, 0),
-              eye(186, -4, 258, 280, 0, 0, 0, 0, 0),
-              1.02f, 0, -19, 0, 0, 0),
-     220, 1050, MimoFace::Easing::Brake},
-    // Check sideways while still wide awake.
-    {makePose(eye(-184, 0, 224, 270, 0, 0, 0, -0.6f, 0),
-              eye(184, 1, 225, 260, 0, 0, 0, -0.6f, 0),
-              1, 0, -9, 0, 0, 0),
-     420, 440, MimoFace::Easing::Smooth},
+    // F15: pull straight back, keeping the gaze fixed on the viewer.
+    {makePose(eye(-186, -6, 221, 294, 1, -2, 0, 0, 0.09f, 0.51f),
+              eye(186, -2, 215, 287, 1, 2, 0, 0, 0.09f, 0.54f),
+              0.825f, -6, -33, -1, -3, -2),
+     250, 0, MimoFace::Easing::Smooth},
+    // F21: the pupils contract a beat after the head stops.
+    {makePose(eye(-186, -6, 224, 302, 1, -2, 0, 0, 0.09f, 0.3f),
+              eye(186, -2, 223, 298, 1, 2, 0, 0, 0.09f, 0.3f),
+              0.825f, -6, -33, -1, -3, -2),
+     100, 50, MimoFace::Easing::Brake},
+    // F30: rush forward to check what just happened.
+    {makePose(eye(-181, 0, 256, 315, 0, 0, 0, 0, 0, 0.32f),
+              eye(181, 0, 256, 315, 0, 0, 0, 0, 0, 0.32f),
+              1.105f, 2, 6),
+     150, 0, MimoFace::Easing::Snappy},
+    // F42: settle into two circles and hold absolutely still.
+    {makePose(eye(-184, 0, 270, 270, 0, 0, 0, 0, 0, 0.34f),
+              eye(184, 0, 270, 270, 0, 0, 0, 0, 0, 0.34f),
+              1.035f, 0, -6),
+     200, 650, MimoFace::Easing::Smooth},
+    // F87: a reflex blink breaks the freeze.
+    {makePose(eye(-183, 3, 249, 21, -19, 0, 0, 0, 0, 0.34f),
+              eye(183, 3, 249, 21, -19, 0, 0, 0, 0, 0.34f),
+              1, 0, 6),
+     100, 50, MimoFace::Easing::Smooth},
+    // F96: still there. Keep the pupils small for one more beat.
+    {makePose(eye(-184, -3, 253, 283, 1, 0, 0, 0, 0, 0.46f),
+              eye(184, 0, 248, 276, 1, 0, 0, 0, 0, 0.46f),
+              1.015f, 0, -9),
+     100, 250, MimoFace::Easing::Brake},
+    // F117: a deeper nod on the second blink.
+    {makePose(eye(-184, 6, 235, 21, -24, -2, 0, 0, 0, 0.46f),
+              eye(184, 5, 232, 24, -22, 2, 0, 0, 0, 0.46f),
+              0.987f, 4, 15, 0, 2, 1),
+     100, 50, MimoFace::Easing::Smooth},
+    // F132: one eye recovers more slowly as the pupils widen again.
+    {makePose(eye(-187, -4, 216, 296, 2, -1, 0, 0, 0, 0.82f),
+              eye(187, 5, 219, 234, 2, 2, 0.08f, 0, 0, 0.79f),
+              1, 3, -13, 0, -1, 2),
+     200, 150, MimoFace::Easing::Smooth},
+    // F168: exhale, leaving a little extra height in the eyes.
+    {makePose(eye(-189, -2, 202, 291, 3, -1),
+              eye(189, 2, 199, 271, 3, 1)),
+     450, 200, MimoFace::Easing::Smooth},
 };
 
 // Try to look up, then let the gaze and the head fall separately.
@@ -1019,7 +1046,8 @@ MimoFace::EyePose MimoFace::interpolateEye(const EyePose &from,
             mimoMath::mix(from.angle, to.angle, amount),
             mimoMath::mix(from.lid, to.lid, amount),
             mimoMath::mix(from.pupilX, to.pupilX, amount),
-            mimoMath::mix(from.pupilY, to.pupilY, amount)};
+            mimoMath::mix(from.pupilY, to.pupilY, amount),
+            mimoMath::mix(from.pupilScale, to.pupilScale, amount)};
 }
 
 MimoFace::Pose MimoFace::interpolate(const Pose &from, const Pose &to,
@@ -1575,7 +1603,8 @@ bool MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
     const float bend = eye.bend - (1.0f - blink) * rx * 0.32f;
     const float pupilX = eye.pupilX * 0.46f;
     const float pupilY = eye.pupilY * 0.48f;
-    const float pupilRadius = 0.50f * clamp01((ry / rx - 0.25f) * 2.4f);
+    const float pupilRadius =
+        0.50f * eye.pupilScale * clamp01((ry / rx - 0.25f) * 2.4f);
     const float lid = clamp01(eye.lid);
     const int first = static_cast<int>(ceilf(cx - rx));
     const int last = static_cast<int>(floorf(cx + rx));
