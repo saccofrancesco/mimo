@@ -144,10 +144,11 @@ constexpr MimoFace::MotionProfile kConfusedMotion =
                oscillator(0.0f, 3.5f, 3.8f), oscillator(0.0f, 1.5f, 1.3f),
                oscillator(1.0f, 0.004f, 1.0f), 170, 320);
 
+// Keep the pupils steady in flight. A quick breath carries the final grin.
 constexpr MimoFace::MotionProfile kExcitedMotion =
-    makeMotion(oscillator(0.0f, 3.5f, 6.8f), oscillator(0.0f, 3.0f, 4.5f),
-               oscillator(0.0f, 4.0f, 5.2f), oscillator(0.0f, 3.0f, 4.8f),
-               oscillator(1.0f, 0.014f, 6.2f), 110, 260);
+    makeMotion(oscillator(0.0f, 1.2f, 2.4f), oscillator(0.0f, 3.8f, 5.2f),
+               oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+               oscillator(1.0f, 0.005f, 5.2f, kPi), 160, 240);
 
 constexpr MimoFace::MotionProfile kSadMotion =
     makeMotion(oscillator(0.0f, 1.2f, 0.55f), oscillator(8.0f, 3.5f, 0.72f),
@@ -156,8 +157,6 @@ constexpr MimoFace::MotionProfile kSadMotion =
 
 constexpr MimoFace::BlinkSettings kNaturalBlink = {true, 2600, 3400,
                                                    6200, 112,  168};
-constexpr MimoFace::BlinkSettings kExpressiveBlink = {true, 1200, 1800,
-                                                      3600, 72,   112};
 constexpr MimoFace::BlinkSettings kFocusedBlink = {true, 2100, 2800,
                                                    5000, 76,   116};
 // Blink in the quiet hold after the second sound.
@@ -340,38 +339,77 @@ constexpr MimoFace::Keyframe kHappyFrames[] = {
      300, 0, MimoFace::Easing::Smooth},
 };
 
-// Crouch, hop left, land wide, then make a smaller hop to the right.
+// Excited: 180 frames at 60 fps. Arrival frames refer to the repeating
+// cycle. The first landing closes the eyes for the entire second hop.
 constexpr MimoFace::Keyframe kExcitedFrames[] = {
-    // Store the jump in a deep crouch.
-    {makePose(eye(-176, 12, 250, 75, 15, -9, 0, 0, 0),
-              eye(176, 12, 240, 90, 15, 7, 0, 0, 0),
-              0.98f, 0, 42, 0, 0, 0),
-     270, 100, MimoFace::Easing::Gather},
-    // Stretch on takeoff and hang at the top.
-    {makePose(eye(-170, -10, 145, 370, 3, -7, 0, 0, 0),
-              eye(179, -4, 155, 345, 3, 5, 0, 0, 0),
-              1, -24, -82, 0, 0, -5),
-     170, 130, MimoFace::Easing::Brake},
-    // Hit the landing wide and flat.
-    {makePose(eye(-178, 14, 252, 65, 38, -4, 0, 0, 0),
-              eye(180, 10, 244, 80, 32, 6, 0, 0, 0),
-              1, -18, 42, 0, 0, 0),
-     165, 65, MimoFace::Easing::Fall},
-    // A second hop escapes before settling.
-    {makePose(eye(-180, -4, 184, 340, 4, -4, 0, 0, 0),
-              eye(178, -8, 168, 315, 6, 4, 0, 0, 0),
-              1, 27, -58, 0, 0, 5),
-     190, 100, MimoFace::Easing::Brake},
-    // The smaller landing ripples through the eyes.
-    {makePose(eye(-182, 4, 230, 95, 26, 0, 0, 0, 0),
-              eye(181, 7, 238, 75, 32, 0, 0, 0, 0),
-              1, 15, 25, 0, 0, 0),
-     170, 60, MimoFace::Easing::Fall},
-    // Stay pleased with the performance.
-    {makePose(eye(-185, 0, 219, 55, 66, -4, 0, 0, 0),
-              eye(184, -3, 220, 65, 58, 3, 0, 0, 0),
-              1, 7, -8, 0, 0, 0),
-     400, 650, MimoFace::Easing::Smooth},
+    // F15: light up before winding up for the jump.
+    {makePose(eye(-188, -5, 198, 319, 3, -2, 0, -0.12f, -0.2f),
+              eye(189, 0, 194, 298, 3, 2, 0, -0.1f, -0.18f),
+              1.018f, 0, -21, 0, -2, -1),
+     250, 50, MimoFace::Easing::Smooth},
+    // F30: pull low and slightly right, against the direction of travel.
+    {makePose(eye(-180, 9, 248, 47, 28, -5),
+              eye(180, 13, 242, 54, 25, 5),
+              0.964f, 10, 53, 1, 3, 2),
+     200, 50, MimoFace::Easing::Gather},
+    // F42: stretch through takeoff with the left eye leading.
+    {makePose(eye(-177, -12, 161, 353, 3, -5, 0, -0.22f, -0.32f),
+              eye(179, -3, 170, 329, 3, 4, 0, -0.2f, -0.3f),
+              1.012f, -17, -55, -2, -2, -3),
+     150, 0, MimoFace::Easing::Snappy},
+    // F54: float left while the eyes round out and the tilt catches up.
+    {makePose(eye(-182, -4, 193, 320, 3, -2, 0, 0.16f, 0.1f),
+              eye(182, -1, 189, 310, 3, 2, 0, 0.19f, 0.12f),
+              1.02f, -42, -91, -2, -1, -6),
+     200, 0, MimoFace::Easing::Smooth},
+    // F66: accelerate down, keeping the tall silhouette until contact.
+    {makePose(eye(-179, 2, 178, 307, 6, -2, 0, 0.22f, 0.25f),
+              eye(180, 5, 185, 282, 7, 3, 0, 0.23f, 0.27f),
+              1, -23, 12, 0, 1, -2),
+     200, 0, MimoFace::Easing::Fall},
+    // F72: absorb the impact and load the rebound.
+    {makePose(eye(-180, 10, 251, 54, 38, -5),
+              eye(180, 12, 247, 49, 42, 5),
+              0.97f, -14, 53, 0, 2, 1),
+     100, 50, MimoFace::Easing::Brake},
+    // F84: a grin springs out of the landing.
+    {makePose(eye(-183, -3, 229, 44, 75, -4),
+              eye(184, -8, 236, 42, 84, 5),
+              1.018f, 19, -38, 2, -1, 3),
+     150, 0, MimoFace::Easing::Snappy},
+    // F90: carry the smile a little farther right at the lower apex.
+    {makePose(eye(-184, -4, 238, 45, 80, -3),
+              eye(184, -6, 241, 44, 85, 4),
+              1.022f, 33, -55, 2, -1, 5),
+     100, 50, MimoFace::Easing::Smooth},
+    // F102: descend toward center.
+    {makePose(eye(-183, 3, 234, 48, 69, -4),
+              eye(183, 1, 239, 47, 73, 4),
+              1, 19, 9, 1, 0, 2),
+     150, 0, MimoFace::Easing::Fall},
+    // F108: a softer second impact.
+    {makePose(eye(-182, 6, 242, 53, 50, -4),
+              eye(182, 4, 245, 55, 54, 4),
+              0.985f, 13, 28, 0, 1, 0),
+     100, 0, MimoFace::Easing::Brake},
+    // F120: one last lift as the weight comes off.
+    {makePose(eye(-184, -3, 236, 43, 78, -4),
+              eye(184, -2, 233, 48, 73, 4),
+              1.012f, -4, -26, 0, -1, -2),
+     200, 0, MimoFace::Easing::Brake},
+    // F138: hold the grin long enough to read.
+    {makePose(eye(-185, -2, 234, 48, 73, -3),
+              eye(185, 0, 231, 49, 68, 3),
+              1, 0, -10),
+     300, 500, MimoFace::Easing::Smooth},
+    // F171: relax the bend before the pupils come back into view.
+    {makePose(eye(-186, 0, 226, 41, 51, -3),
+              eye(186, 1, 225, 40, 49, 3)),
+     50, 0, MimoFace::Easing::Fall},
+    // F180: open together for the return to base or another jump.
+    {makePose(eye(-188, 1, 206, 232, 15, -2),
+              eye(188, 3, 203, 222, 14, 2)),
+     150, 0, MimoFace::Easing::Brake},
 };
 
 // Peer around the rim, bringing the near eye closer after the glance.
@@ -596,7 +634,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {kHappyFrames, frameCount(kHappyFrames), MimoFace::PlaybackMode::Once,
      kNoBlink, kHappyMotion, false},
     {kExcitedFrames, frameCount(kExcitedFrames), MimoFace::PlaybackMode::Once,
-     kExpressiveBlink, kExcitedMotion, false},
+     kNoBlink, kExcitedMotion, false},
     {kCuriousFrames, frameCount(kCuriousFrames), MimoFace::PlaybackMode::Once,
      kAttentiveBlink, kCuriousMotion, false},
     {kConfusedFrames, frameCount(kConfusedFrames), MimoFace::PlaybackMode::Once,
