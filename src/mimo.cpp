@@ -134,10 +134,11 @@ constexpr MimoFace::MotionProfile kThinkingMotion = makeMotion(
     oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
     oscillator(1.0f, 0.003f, 1.24f, kPi), 260, 380);
 
+// Keep the gaze on the moving target during the close inspection.
 constexpr MimoFace::MotionProfile kCuriousMotion =
-    makeMotion(oscillator(0.0f, 2.0f, 0.9f), oscillator(-1.0f, 3.5f, 1.15f),
-               oscillator(0.0f, 3.0f, 0.8f), oscillator(0.0f, 2.0f, 0.7f),
-               oscillator(1.0f, 0.006f, 1.25f), 160, 300);
+    makeMotion(oscillator(0.0f, 1.1f, 0.9f), oscillator(0.0f, 2.6f, 1.5f),
+               oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
+               oscillator(1.0f, 0.004f, 1.5f, kPi), 200, 320);
 
 constexpr MimoFace::MotionProfile kConfusedMotion =
     makeMotion(oscillator(0.0f, 6.0f, 4.2f), oscillator(0.0f, 2.0f, 1.1f),
@@ -162,8 +163,8 @@ constexpr MimoFace::BlinkSettings kFocusedBlink = {true, 2100, 2800,
 // Blink in the quiet hold after the second sound.
 constexpr MimoFace::BlinkSettings kListeningBlink = {true, 2650, 3600,
                                                      5500, 80,   135};
-constexpr MimoFace::BlinkSettings kAttentiveBlink = {true, 1900, 2800,
-                                                     5200, 95,   145};
+constexpr MimoFace::BlinkSettings kCuriousBlink = {true, 2500, 3700,
+                                                   4100, 75,   125};
 constexpr MimoFace::BlinkSettings kSoftBlink = {true, 1800, 3200,
                                                 5600, 130,  190};
 constexpr MimoFace::BlinkSettings kNoBlink = {false, 0, 0, 0, 0, 0};
@@ -412,28 +413,53 @@ constexpr MimoFace::Keyframe kExcitedFrames[] = {
      150, 0, MimoFace::Easing::Brake},
 };
 
-// Peer around the rim, bringing the near eye closer after the glance.
+// Curious: 246 frames at 60 fps. Arrival frames describe the repeating
+// cycle. Follow a tiny moving spot, then check whether the viewer saw it.
 constexpr MimoFace::Keyframe kCuriousFrames[] = {
-    // Find something at the rim.
-    {makePose(eye(-185, 4, 200, 234, 0, 0, 0.1f, 0.75f, 0),
-              eye(182, -3, 198, 276, 0, 0, 0, 0.85f, 0),
-              1, 0, -8, 0, 0, 0),
-     150, 180, MimoFace::Easing::Snappy},
-    // Pull back to get a better look.
-    {makePose(eye(-171, 8, 153, 190, 0, -9, 0.14f, 0.4f, 0),
-              eye(180, -7, 232, 309, 0, 8, 0, 0.36f, 0),
-              0.94f, -10, -9, 5, -4, 7),
-     260, 130, MimoFace::Easing::Gather},
-    // Push one eye forward like a magnifying glass.
-    {makePose(eye(-172, 10, 140, 145, 0, -7, 0.2f, 0.28f, 0),
-              eye(177, -11, 240, 345, 0, 7, 0, 0.21f, 0),
-              1.02f, 18, -7, 22, -4, -13),
-     390, 1000, MimoFace::Easing::Brake},
-    // Keep the tilt while slowly backing away.
-    {makePose(eye(-177, 4, 180, 224, 0, -3, 0.1f, 0.1f, 0),
-              eye(181, -5, 216, 279, 0, 4, 0, 0.15f, 0),
-              1, 7, -7, 5, 0, -9),
-     620, 400, MimoFace::Easing::Smooth},
+    // F12: the pupils catch something near the lower right rim.
+    {makePose(eye(-188, 3, 201, 251, 3, -1, 0.04f, 0.63f, 0.49f),
+              eye(188, 1, 195, 297, 3, 1, 0, 0.67f, 0.51f)),
+     200, 150, MimoFace::Easing::Brake},
+    // F39: draw back to judge its distance, keeping both eyes on it.
+    {makePose(eye(-178, 4, 176, 205, 2, -4, 0.14f, 0.7f, 0.44f),
+              eye(182, -4, 212, 286, 2, 3, 0, 0.72f, 0.47f),
+              0.92f, -18, -27, -3, -3, -4),
+     300, 50, MimoFace::Easing::Gather},
+    // F63: sweep down and forward. The near eye becomes a magnifier.
+    {makePose(eye(-169, 1, 143, 156, 2, -4, 0.15f, 0.41f, 0.2f),
+              eye(163, -4, 245, 328, 2, -3, 0, 0.32f, 0.25f),
+              1.08f, 19, 34, 13, 6, 8),
+     350, 0, MimoFace::Easing::Brake},
+    // F78: settle into the inspection as the tilt catches up.
+    {makePose(eye(-170, 3, 146, 150, 2, -5, 0.17f, 0.39f, 0.15f),
+              eye(162, -5, 247, 313, 2, -4, 0, 0.31f, 0.18f),
+              1.058f, 14, 23, 12, 4, 11),
+     250, 450, MimoFace::Easing::Smooth},
+    // F114: it moves! Track it upward before lifting the head.
+    {makePose(eye(-170, 0, 152, 189, 2, -4, 0.03f, 0.17f, -0.47f),
+              eye(162, -7, 240, 329, 2, -4, 0, 0.14f, -0.63f),
+              1.058f, 14, 23, 12, 4, 11),
+     150, 100, MimoFace::Easing::Brake},
+    // F126: follow the rim before rolling back toward center.
+    {makePose(eye(-170, 1, 158, 196, 2, -3, 0.04f, 0.12f, -0.44f),
+              eye(163, -7, 234, 324, 2, -2, 0, 0.09f, -0.54f),
+              1.05f, 28, -6, 12, -1, 9),
+     200, 0, MimoFace::Easing::Fall},
+    // F141: arc up after it and pause for a quick blink.
+    {makePose(eye(-176, 2, 169, 215, 3, -2, 0.06f, 0.08f, -0.37f),
+              eye(174, -6, 223, 313, 3, 2, 0, 0.05f, -0.43f),
+              1.035f, 5, -31, 7, -7, 2),
+     150, 550, MimoFace::Easing::Brake},
+    // F183: glance back at the viewer while still leaning in.
+    {makePose(eye(-176, 1, 190, 258, 3, -2, 0, -0.24f, 0.2f),
+              eye(174, -4, 215, 290, 3, 2, 0, -0.27f, 0.19f),
+              1.035f, 5, -31, 7, -7, 2),
+     150, 100, MimoFace::Easing::Brake},
+    // F222: ease back with a small questioning tilt.
+    {makePose(eye(-188, 4, 202, 245, 3, -2, 0.07f),
+              eye(188, -2, 196, 286, 3, 2),
+              1, -3, -7, -1, 0, -4),
+     550, 400, MimoFace::Easing::Smooth},
 };
 
 // One eye challenges the other, then both look inward.
@@ -636,7 +662,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
     {kExcitedFrames, frameCount(kExcitedFrames), MimoFace::PlaybackMode::Once,
      kNoBlink, kExcitedMotion, false},
     {kCuriousFrames, frameCount(kCuriousFrames), MimoFace::PlaybackMode::Once,
-     kAttentiveBlink, kCuriousMotion, false},
+     kCuriousBlink, kCuriousMotion, false},
     {kConfusedFrames, frameCount(kConfusedFrames), MimoFace::PlaybackMode::Once,
      kFocusedBlink, kConfusedMotion, false},
     {kAngryFrames, frameCount(kAngryFrames), MimoFace::PlaybackMode::Once,
