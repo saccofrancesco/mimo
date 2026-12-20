@@ -114,10 +114,10 @@ constexpr MimoFace::MotionProfile kSurprisedMotion = makeMotion(
     oscillator(0, 0, 0), oscillator(0, 0, 0), oscillator(0, 0, 0),
     oscillator(0, 0, 0), oscillator(1, 0, 0), 120, 400);
 
-constexpr MimoFace::MotionProfile kSleepyMotion =
-    makeMotion(oscillator(0.0f, 0.0f, 0.0f), oscillator(9.0f, 4.0f, 0.9f),
-               oscillator(0.0f, 0.0f, 0.0f), oscillator(0.0f, 0.0f, 0.0f),
-               oscillator(1.0f, 0.003f, 0.7f), 320, 420);
+// The final breath follows the nod on the timeline, independent of uptime.
+constexpr MimoFace::MotionProfile kSleepyMotion = makeMotion(
+    oscillator(0, 0, 0), oscillator(0, 0, 0), oscillator(0, 0, 0),
+    oscillator(0, 0, 0), oscillator(1, 0, 0), 250, 400);
 
 constexpr MimoFace::MotionProfile kDizzyMotion =
     makeMotion(oscillator(0.0f, 5.0f, 6.0f), oscillator(0.0f, 7.0f, 6.4f),
@@ -657,33 +657,69 @@ constexpr MimoFace::Keyframe kSadFrames[] = {
      350, 0, MimoFace::Easing::Smooth},
 };
 
-// Nod off, peek through one lid, then give in.
+// Sleepy: 360 frames at 60 fps. Arrival frames describe the repeating
+// cycle. A downward swipe shortens the first transition to 160 ms.
 constexpr MimoFace::Keyframe kSleepyFrames[] = {
-    // Fight the lids as they grow heavy.
-    {makePose(eye(-184, 8, 209, 190, -6, 2, 0.62f, 0, 0.5f),
-              eye(185, 6, 205, 230, -5, -1, 0.5f, 0, 0.45f),
-              1, 0, 7, 0, 0, 0),
-     650, 280, MimoFace::Easing::Gather},
-    // Miss the moment and nod down.
-    {makePose(eye(-182, 15, 227, 25, -26, 4, 0, 0, 0),
-              eye(180, 14, 224, 30, -24, -4, 0, 0, 0),
-              0.99f, 3, 47, 0, 5, 9),
-     380, 420, MimoFace::Easing::Fall},
-    // One eye jolts awake to save appearances.
-    {makePose(eye(-181, 13, 220, 44, -21, 3, 0, 0, 0),
-              eye(183, -1, 191, 265, 0, -3, 0.12f, -0.3f, 0),
-              1, 0, -4, 0, 0, -4),
-     125, 350, MimoFace::Easing::Brake},
-    // Try to hold the head up once more.
-    {makePose(eye(-184, 8, 209, 90, -6, 2, 0.3f, 0, 0.5f),
-              eye(185, 6, 205, 130, -5, -1, 0.45f, 0, 0.45f),
-              1, 0, 12, 0, 0, 0),
-     400, 220, MimoFace::Easing::Gather},
-    // Give up; the lids settle at different heights.
-    {makePose(eye(-181, 22, 226, 22, -22, 4, 0, 0, 0),
-              eye(181, 10, 226, 30, -25, -2, 0, 0, 0),
-              0.98f, 4, 42, 0, 6, 8),
-     900, 1200, MimoFace::Easing::Smooth},
+    // F21: the lids start slipping while the head is still upright.
+    {makePose(eye(-188, 3, 206, 247, -3, 1, 0.32f, 0, 0.24f),
+              eye(187, 1, 203, 259, -3, -1, 0.24f, 0, 0.2f),
+              1, 0, -6),
+     350, 150, MimoFace::Easing::Smooth},
+    // F63: lose focus, the left eye giving in first.
+    {makePose(eye(-184, 6, 215, 165, -6, 2, 0.56f, 0, 0.44f, 0.89f),
+              eye(184, 4, 210, 192, -5, -1, 0.46f, 0, 0.41f, 0.92f),
+              0.991f, 5, 6, 1, 2, 2),
+     550, 0, MimoFace::Easing::Smooth},
+    // F78: the head drops as the last sliver of light disappears.
+    {makePose(eye(-181, 9, 225, 22, -24, 2),
+              eye(182, 8, 221, 29, -23, -2),
+              0.972f, 15, 44, 3, 7, 6),
+     250, 0, MimoFace::Easing::Fall},
+    // F87: the tilt carries on after the lids meet.
+    {makePose(eye(-181, 9, 229, 24, -27, 2),
+              eye(182, 9, 225, 25, -25, -2),
+              0.96f, 20, 57, 4, 9, 9),
+     150, 300, MimoFace::Easing::Brake},
+    // F114: caught dozing! One eye springs open as the head jerks up.
+    {makePose(eye(-182, 8, 221, 31, -22, 2),
+              eye(186, -8, 187, 290, 1, -2, 0.04f, -0.21f, 0, 0.8f),
+              1.012f, -5, -18, -1, -2, -4),
+     150, 150, MimoFace::Easing::Brake},
+    // F135: the other lid makes a halfhearted effort to catch up.
+    {makePose(eye(-186, 4, 212, 177, -5, 2, 0.42f, 0, 0.31f),
+              eye(186, 0, 201, 252, -2, -1, 0.18f, -0.09f, 0.15f),
+              1, -4, -4, -1, 0, -2),
+     200, 150, MimoFace::Easing::Smooth},
+    // F177: the left eye closes for good. The right tries to stay open.
+    {makePose(eye(-183, 7, 222, 29, -22, 2),
+              eye(183, 5, 211, 176, -6, -2, 0.52f, 0, 0.44f, 0.9f),
+              0.99f, -9, 12, -2, 3, -4),
+     550, 100, MimoFace::Easing::Smooth},
+    // F195: cover the pupil with the lid before flattening the eye.
+    {makePose(eye(-182, 8, 223, 27, -24, 2),
+              eye(183, 6, 216, 144, -9, -2, 0.88f, 0, 0.32f, 0),
+              0.985f, -12, 21, -2, 4, -5),
+     200, 0, MimoFace::Easing::Smooth},
+    // F207: surrender, rolling gently toward the opposite side.
+    {makePose(eye(-182, 8, 224, 25, -26, 2),
+              eye(182, 7, 222, 24, -25, -2, 0, 0, 0, 0),
+              0.977f, -16, 33, -3, 6, -7),
+     200, 0, MimoFace::Easing::Smooth},
+    // F231: sink into the resting pose.
+    {makePose(eye(-181, 9, 227, 24, -27, 2),
+              eye(182, 8, 224, 25, -26, -2),
+              0.965f, -19, 47, -4, 8, -8),
+     400, 300, MimoFace::Easing::Smooth},
+    // F294: inhale, lifting both closed eyes together.
+    {makePose(eye(-182, 7, 223, 25, -25, 2),
+              eye(182, 6, 221, 26, -24, -2),
+              0.983f, -16, 30, -3, 6, -7),
+     750, 100, MimoFace::Easing::Smooth},
+    // F351: exhale a little longer, easing the tilt before the handoff.
+    {makePose(eye(-182, 9, 226, 24, -27, 2),
+              eye(182, 8, 224, 25, -26, -2),
+              0.967f, -11, 44, -2, 7, -5),
+     850, 150, MimoFace::Easing::Smooth},
 };
 
 // The face lists past center and traces a lopsided loop back.
