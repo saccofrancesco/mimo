@@ -102,7 +102,7 @@ for formats and regeneration commands.
 | Double tap | Shows Surprised. |
 | Hold | Shows Angry. |
 | Swipe left or right | Plays a neighboring expression, then returns to the base face. |
-| Swipe up | Shows Surprised. |
+| Swipe up | Shows Excited. |
 | Swipe down | Shows Sleepy. |
 | Tilt the device | Moves Mimo's gaze with the StopWatch. |
 | Shake the device | Shake back and forth horizontally, vertically, or diagonally. Rapid swings are remembered in order; the eyes bounce and squash against the rim, then keep coasting for several seconds after you stop. |
