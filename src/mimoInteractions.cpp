@@ -16,7 +16,7 @@ namespace {
 // Power, gesture, and shake thresholds are local to Mimo's home interactions.
 constexpr uint32_t kImuInteractionIntervalMs = 20;
 constexpr uint32_t kPowerStatusPollIntervalMs = 250;
-constexpr uint32_t kShakeReleaseDelayMs = 650;
+constexpr uint32_t kShakeReleaseDelayMs = 3500;
 constexpr uint32_t kShakeSequenceTimeoutMs = 1500;
 constexpr uint32_t kShakeMaximumSwingGapMs = 480;
 constexpr uint32_t kShakeMinimumSwingGapMs = 90;
@@ -229,50 +229,42 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
     const float shakeDirectionY = mimoMath::clampSigned(-deltaY / 0.28f);
     face_.setShakeTarget(shakeDirectionX, shakeDirectionY, shakeIntensity);
 
-    // Subtract the slow gravity component. The eyes lag behind the case,
-    // so acceleration to the right throws them to the left. Limit vector
-    // length instead of clipping each axis, preserving diagonal directions.
-    const float inertialX = filteredAccelX_ - screenAccelX;
-    const float inertialY = filteredAccelY_ - screenAccelY;
-    const float magnitude = hypotf(inertialX, inertialY);
-    const float gain = std::min(1.15f, 1.35f / std::max(0.01f, magnitude));
-    face_.setDizzyDrive(inertialX * gain * shakeIntensity,
-                        inertialY * gain * shakeIntensity);
-
-    // Count reversals in screen space, including vertical and diagonal
-    // swings. A turn of at least 120 degrees qualifies as a reversal.
-    if (!shakeReactionActive_) {
-        const uint32_t gap = nowMs - lastStrongShakeMs_;
-        if (shakeSwingCount_ > 0 &&
-            (nowMs - shakeSequenceStartedMs_ > kShakeSequenceTimeoutMs ||
-             gap > kShakeMaximumSwingGapMs)) {
-            resetShakeSequence();
-        }
-        const float length = hypotf(deltaX, deltaY);
-        if (jerk >= kStrongShakeJerk && length >= kStrongShakeAxisDelta) {
-            const float dx = deltaX / length;
-            const float dy = deltaY / length;
-            const bool reversed = dx * swingX_ + dy * swingY_ <= -0.5f;
-            if (!shakeSwingCount_ ||
-                (reversed && gap >= kShakeMinimumSwingGapMs)) {
-                if (!shakeSwingCount_)
-                    shakeSequenceStartedMs_ = nowMs;
-                ++shakeSwingCount_;
-                swingX_ = dx;
-                swingY_ = dy;
-                lastStrongShakeMs_ = nowMs;
+    // Detect discrete reversals at IMU rate. Buffer the qualifying swings
+    // too, so the reaction begins in the direction of the first swing.
+    const uint32_t gap = nowMs - lastStrongShakeMs_;
+    if (!shakeReactionActive_ && shakeSwingCount_ > 0 &&
+        (nowMs - shakeSequenceStartedMs_ > kShakeSequenceTimeoutMs ||
+         gap > kShakeMaximumSwingGapMs)) {
+        resetShakeSequence();
+    }
+    const float length = hypotf(deltaX, deltaY);
+    if (jerk >= kStrongShakeJerk && length >= kStrongShakeAxisDelta) {
+        const float dx = deltaX / length;
+        const float dy = deltaY / length;
+        const bool reversed = dx * swingX_ + dy * swingY_ <= -0.5f;
+        if ((!shakeReactionActive_ && !shakeSwingCount_) ||
+            (reversed && gap >= kShakeMinimumSwingGapMs)) {
+            const float strength = std::min(1.35f, 0.8f + length * 0.35f);
+            const float x = -dx * strength, y = -dy * strength;
+            swingX_ = dx; swingY_ = dy;
+            lastStrongShakeMs_ = nowMs;
+            if (shakeReactionActive_) {
+                face_.addDizzySwing(x, y);
+            } else {
+                if (!shakeSwingCount_) shakeSequenceStartedMs_ = nowMs;
+                initialSwings_[shakeSwingCount_++] = {x, y};
+                if (shakeSwingCount_ >= kRequiredShakeSwings) {
+                    shakeReactionActive_ = true;
+                    shakeQuietActive_ = false;
+                    face_.startShakeReaction(nowMs);
+                    for (const auto &swing : initialSwings_)
+                        face_.addDizzySwing(swing.x, swing.y);
+                    device_.vibrate(190, 80);
+                }
             }
         }
-
-        if (shakeSwingCount_ >= kRequiredShakeSwings) {
-            shakeReactionActive_ = true;
-            shakeQuietActive_ = false;
-            resetShakeSequence();
-            face_.startShakeReaction(nowMs);
-            device_.vibrate(190, 80);
-        }
-        return;
     }
+    if (!shakeReactionActive_) return;
 
     if (shakeIntensity > 0.10f) {
         shakeQuietActive_ = false;
@@ -282,7 +274,9 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
     if (!shakeQuietActive_) {
         shakeQuietStartedMs_ = nowMs;
         shakeQuietActive_ = true;
-    } else if (nowMs - shakeQuietStartedMs_ >= kShakeReleaseDelayMs) {
+    } else if (nowMs - shakeQuietStartedMs_ >= kShakeReleaseDelayMs &&
+               (face_.dizzySettled() ||
+                nowMs - shakeQuietStartedMs_ >= 10000)) {
         shakeReactionActive_ = false;
         shakeQuietActive_ = false;
         resetShakeSequence();

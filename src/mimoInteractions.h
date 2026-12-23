@@ -51,6 +51,8 @@ class MimoInteractions {
     float shakeEnergy_ = 0.0f;
     bool shakeReactionActive_ = false;
     uint8_t shakeSwingCount_ = 0;
+    struct ShakeSwing { float x, y; };
+    ShakeSwing initialSwings_[4]{};
     float swingX_ = 0;
     float swingY_ = 0;
     uint32_t shakeSequenceStartedMs_ = 0;
