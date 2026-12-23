@@ -16,12 +16,13 @@ namespace {
 // Power, gesture, and shake thresholds are local to Mimo's home interactions.
 constexpr uint32_t kImuInteractionIntervalMs = 20;
 constexpr uint32_t kPowerStatusPollIntervalMs = 250;
-constexpr uint32_t kShakeReleaseDelayMs = 3500;
+constexpr uint32_t kShakeReleaseDelayMs = 1200;
 constexpr uint32_t kShakeSequenceTimeoutMs = 1500;
 constexpr uint32_t kShakeMaximumSwingGapMs = 480;
 constexpr uint32_t kShakeMinimumSwingGapMs = 90;
-constexpr float kStrongShakeAxisDelta = 0.32f;
-constexpr float kStrongShakeJerk = 0.50f;
+// Require deliberate acceleration changes; ordinary handling stays below these.
+constexpr float kStrongShakeAxisDelta = 0.72f;
+constexpr float kStrongShakeJerk = 1.10f;
 constexpr uint8_t kRequiredShakeSwings = 4;
 constexpr uint8_t kPowerStateDebounceSamples = 3;
 constexpr uint16_t kImuCalibrationSamples = 30;
@@ -34,6 +35,7 @@ constexpr uint8_t kSerialBytesPerUpdate = 32;
 void MimoInteractions::resetShakeSequence() {
     shakeSwingCount_ = 0;
     swingX_ = swingY_ = 0;
+    shakeAxisX_ = shakeAxisY_ = 0;
     shakeSequenceStartedMs_ = 0;
     lastStrongShakeMs_ = 0;
 }
@@ -224,10 +226,12 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
         return;
 
     const float shakeIntensity =
-        std::max(0.0f, std::min(1.0f, (shakeEnergy_ - 0.055f) / 0.48f));
+        std::max(0.0f, std::min(1.0f, (shakeEnergy_ - 0.22f) / 0.80f));
     const float shakeDirectionX = mimoMath::clampSigned(-deltaX / 0.28f);
     const float shakeDirectionY = mimoMath::clampSigned(-deltaY / 0.28f);
-    face_.setShakeTarget(shakeDirectionX, shakeDirectionY, shakeIntensity);
+    // A bump must not visibly shake the face before the four-swing gate.
+    face_.setShakeTarget(shakeDirectionX, shakeDirectionY,
+                         shakeReactionActive_ ? shakeIntensity : 0.0f);
 
     // Detect discrete reversals at IMU rate. Buffer the qualifying swings
     // too, so the reaction begins in the direction of the first swing.
@@ -241,11 +245,19 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
     if (jerk >= kStrongShakeJerk && length >= kStrongShakeAxisDelta) {
         const float dx = deltaX / length;
         const float dy = deltaY / length;
-        const bool reversed = dx * swingX_ + dy * swingY_ <= -0.5f;
+        // Preserve the original alternating-axis rule, oriented to the first
+        // swing so vertical and diagonal shaking work as well as horizontal.
+        if (!shakeReactionActive_ && shakeSwingCount_ &&
+            fabsf(dx * shakeAxisX_ + dy * shakeAxisY_) < 0.866f)
+            resetShakeSequence();
+        const bool aligned = fabsf(dx * shakeAxisX_ + dy * shakeAxisY_) >= 0.866f;
+        const bool reversed = aligned && dx * swingX_ + dy * swingY_ <= -0.5f;
         if ((!shakeReactionActive_ && !shakeSwingCount_) ||
-            (reversed && gap >= kShakeMinimumSwingGapMs)) {
+            (reversed && gap >= kShakeMinimumSwingGapMs &&
+             (shakeReactionActive_ || gap <= kShakeMaximumSwingGapMs))) {
             const float strength = std::min(1.35f, 0.8f + length * 0.35f);
             const float x = -dx * strength, y = -dy * strength;
+            if (!shakeSwingCount_) { shakeAxisX_ = dx; shakeAxisY_ = dy; }
             swingX_ = dx; swingY_ = dy;
             lastStrongShakeMs_ = nowMs;
             if (shakeReactionActive_) {
@@ -266,7 +278,9 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
     }
     if (!shakeReactionActive_) return;
 
-    if (shakeIntensity > 0.10f) {
+    // Only a qualifying swing extends playback; handling noise must not
+    // keep the face wobbling indefinitely.
+    if (nowMs - lastStrongShakeMs_ < 200) {
         shakeQuietActive_ = false;
         return;
     }
@@ -275,8 +289,7 @@ void MimoInteractions::handleImu(uint32_t nowMs) {
         shakeQuietStartedMs_ = nowMs;
         shakeQuietActive_ = true;
     } else if (nowMs - shakeQuietStartedMs_ >= kShakeReleaseDelayMs &&
-               (face_.dizzySettled() ||
-                nowMs - shakeQuietStartedMs_ >= 10000)) {
+               face_.dizzySettled()) {
         shakeReactionActive_ = false;
         shakeQuietActive_ = false;
         resetShakeSequence();
