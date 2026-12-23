@@ -22,6 +22,7 @@ constexpr uint32_t kFrameIntervalUs = 16667;
 constexpr uint16_t kObservingDurationMs = 2400;
 constexpr uint16_t kExpressionEntryMs = 220;
 constexpr uint16_t kAmbientEntryMs = 380;
+constexpr uint16_t kDizzyPupilReturnMs = 420;
 constexpr uint8_t kDoubleBlinkPercent = 40;
 constexpr uint32_t kAmbientRestMinMs = 2500;
 constexpr uint32_t kAmbientRestMaxMs = 5500;
@@ -728,24 +729,24 @@ constexpr MimoFace::Keyframe kDizzyFrames[] = {
      380, 80, MimoFace::Easing::Smooth},
 };
 
-// A slow intake, sustained electrical boost, then a satisfied release.
-// Keep the effect in the same white eye silhouettes as the other expressions.
+// A slow intake, stronger multi-pulse electrical boost, then a satisfied
+// release. Keep the effect in the same eye silhouettes as other expressions.
 constexpr MimoFace::Keyframe kPlugInFrames[] = {
     // Notice power arriving from the connector above.
-    {makePose(eye(-184, -6, 198, 280, 0, -3, 0.04f, 0.4f, -0.75f),
-              eye(184, -6, 198, 268, 0, 3, 0.04f, -0.4f, -0.75f),
+    {makePose(eye(-184, -6, 198, 280, 0, -3, 0.04f, 0.45f, -0.85f),
+              eye(184, -6, 198, 268, 0, 3, 0.04f, -0.45f, -0.85f),
               1, 0, -18, 0, -3),
      300, 155, MimoFace::Easing::Smooth},
-    // Gather with a happy squeeze before the energy lifts the face.
-    {makePose(eye(-177, 3, 224, 42, 24, -3),
-              eye(177, 5, 222, 48, 22, 3),
-              0.98f, 0, 17, 0, 2),
+    // Gather: sink and squeeze before the energy lifts the face.
+    {makePose(eye(-177, 3, 224, 42, -25, -3),
+              eye(177, 5, 222, 48, -22, 3),
+              0.96f, 0, 25, 0, 3),
      525, 140, MimoFace::Easing::Gather},
-    // Open into a soft, rounded boost with warm, readable pupils.
-    {makePose(eye(-178, -2, 204, 258, 3, -1, 0, 0, -0.04f, 0.94f),
-              eye(178, 0, 200, 250, 3, 1, 0, 0, -0.04f, 0.94f),
-              1.025f, 0, -22, 0, -1),
-     420, 1540, MimoFace::Easing::Smooth},
+    // Open into a bright boost with the pupils drawing inward.
+    {makePose(eye(-178, -5, 204, 322, 0, -2, 0, 0, -0.12f, 0.52f),
+              eye(178, -3, 200, 310, 0, 2, 0, 0, -0.12f, 0.55f),
+              1.035f, 0, -28, 0, -2),
+     600, 2200, MimoFace::Easing::Brake},
     // Melt into a small, happy crescent between the pulses.
     {makePose(eye(-182, -3, 224, 46, 48, -2),
               eye(182, -2, 222, 48, 47, 2),
@@ -757,11 +758,11 @@ constexpr MimoFace::Keyframe kPlugInFrames[] = {
               1.002f, 0, -5),
      560, 140, MimoFace::Easing::Smooth},
 };
-constexpr uint16_t kPlugInReleaseMs = 630;
-constexpr uint16_t kPlugInBoostStartMs = 1120;
-constexpr uint16_t kPlugInBoostEndMs = 3080;
+constexpr uint16_t kPlugInReleaseMs = 900;
+constexpr uint16_t kPlugInBoostStartMs = 1600;
+constexpr uint16_t kPlugInBoostEndMs = 4400;
 
-// Two gentle swells carry a small, playful tingle. The envelope is zero at
+// Three energy swells carry a quicker tremor. The envelope is zero at
 // both ends, so neither the boost nor its removal introduces a pose jump.
 MimoFace::Pose energizePose(MimoFace::Pose pose, uint32_t elapsedMs) {
     if (elapsedMs <= kPlugInBoostStartMs || elapsedMs >= kPlugInBoostEndMs)
@@ -769,19 +770,19 @@ MimoFace::Pose energizePose(MimoFace::Pose pose, uint32_t elapsedMs) {
     const float t = (elapsedMs - kPlugInBoostStartMs) / 1000.0f;
     const float duration = (kPlugInBoostEndMs - kPlugInBoostStartMs) / 1000.0f;
     const float envelope = sinf(kPi * t / duration);
-    const float swell = 0.5f - 0.5f * cosf(4.0f * kPi * t / duration);
+    const float swell = 0.5f - 0.5f * cosf(6.0f * kPi * t / duration);
     const float energy = envelope * (0.35f + 0.65f * swell);
-    const float buoyancy = sinf(2.0f * kPi * 2.4f * t);
-    pose.faceX += 2.8f * energy * buoyancy;
-    pose.faceY -= 9.0f * energy;
-    pose.faceScale *= 1.0f + 0.022f * energy;
-    pose.headRoll += 0.45f * energy * buoyancy;
-    pose.leftEye.height *= 1.0f + 0.025f * energy;
-    pose.rightEye.height *= 1.0f + 0.023f * energy;
-    pose.leftEye.y += 1.5f * energy * buoyancy;
-    pose.rightEye.y -= 1.5f * energy * buoyancy;
-    pose.leftEye.pupilScale *= 1.0f - 0.04f * energy;
-    pose.rightEye.pupilScale *= 1.0f - 0.04f * energy;
+    const float tremor = sinf(2.0f * kPi * 8.0f * t);
+    pose.faceX += 5.0f * energy * tremor;
+    pose.faceY -= 13.0f * energy;
+    pose.faceScale *= 1.0f + 0.035f * energy;
+    pose.headRoll += 0.9f * energy * sinf(2.0f * kPi * 6.0f * t);
+    pose.leftEye.height *= 1.0f + 0.045f * energy;
+    pose.rightEye.height *= 1.0f + 0.035f * energy;
+    pose.leftEye.y += 3.0f * energy * tremor;
+    pose.rightEye.y -= 3.0f * energy * tremor;
+    pose.leftEye.pupilScale *= 1.0f - 0.18f * energy;
+    pose.rightEye.pupilScale *= 1.0f - 0.18f * energy;
     return pose;
 }
 
@@ -1160,6 +1161,8 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
     if (!ready_)
         return;
 
+    const bool leavingDizzy = targetExpression_ == ExpressionId::Dizzy &&
+                              expression != ExpressionId::Dizzy;
     // An input may interrupt between frames; start from the live pose.
     sampleCurrentPose(nowMs);
 
@@ -1177,6 +1180,7 @@ void MimoFace::play(ExpressionId expression, uint32_t nowMs, PlaybackMode mode,
         dizzyUpdatedMs_ = nowMs;
     }
     targetExpression_ = expression;
+    dizzyPupilRecoveryActive_ = leavingDizzy;
     // show() keeps persistent expressions active, while direct play() callers
     // may deliberately request one cycle followed by the base expression.
     returnToBase_ = returnToBase;
@@ -1700,7 +1704,7 @@ void MimoFace::startAmbientAction(uint32_t nowMs) {
 // Drawing helpers rasterize eyes and status without owning the expression
 // timeline. render() clears old regions, or all pixels on the first frame.
 void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
-                       float blink, bool physicalCopy) {
+                       float blink, bool physicalCopy, float pupilReveal) {
     const DirtyRect bounds = eyeBounds(eye, centerX, centerY, blink);
     const size_t pixelCount =
         static_cast<size_t>(bounds.width) * bounds.height;
@@ -1727,6 +1731,9 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
     const float cy = centerY + eye.y;
     const float rx = std::max(2.0f, eye.width * 0.5f);
     const float ry = std::max(1.5f, eye.height * blink * 0.5f);
+    // The dizzy ring pattern replaces the normal pupils until it finishes.
+    const bool drawPupil = targetExpression_ != ExpressionId::Dizzy ||
+                           chargingAnimationActive_;
     // Shear the oval and bend its spine. Both terms also move the pupil,
     // keeping the iris attached as an open eye folds into a crescent.
     const float slope = sinf(eye.angle * kPi / 180.0f);
@@ -1734,7 +1741,8 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
     const float pupilX = eye.pupilX * 0.46f;
     const float pupilY = eye.pupilY * 0.48f;
     const float pupilRadius =
-        0.50f * eye.pupilScale * clamp01((ry / rx - 0.25f) * 2.4f);
+        0.50f * eye.pupilScale * pupilReveal *
+        clamp01((ry / rx - 0.25f) * 2.4f);
     const float lid = clamp01(eye.lid);
     const int first = static_cast<int>(ceilf(cx - rx));
     const int last = static_cast<int>(floorf(cx + rx));
@@ -1776,7 +1784,7 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
             M5.Display.writeFastVLine(x, y0, y1 - y0 + 1, kEyeColor);
         }
         const float dx = u - pupilX;
-        if (fabsf(dx) < pupilRadius) {
+        if (drawPupil && fabsf(dx) < pupilRadius) {
             const float chord = sqrtf(pupilRadius * pupilRadius - dx * dx);
             const int darkTop = std::max(y0, static_cast<int>(
                 ceilf(spine + (pupilY - chord) * ry)));
@@ -2105,10 +2113,22 @@ void MimoFace::render(uint32_t nowMs) {
         M5.getBoard() == m5::board_t::board_M5StopWatch &&
         M5.Display.getPanel()->getAutoDisplay() &&
         M5.Display.getRotation() == 2;
+    float pupilReveal = 1.0f;
+    if (dizzyPupilRecoveryActive_) {
+        const uint32_t recoveryElapsedMs = nowMs - expressionStartedMs_;
+        if (recoveryElapsedMs >= kDizzyPupilReturnMs) {
+            dizzyPupilRecoveryActive_ = false;
+        } else {
+            pupilReveal = smootherStep(
+                recoveryElapsedMs / static_cast<float>(kDizzyPupilReturnMs));
+        }
+    }
     if (physicalCopy)
         M5.Display.setRotation(0);
-    drawEye(face.left, face.centerX, face.centerY, face.blink, physicalCopy);
-    drawEye(face.right, face.centerX, face.centerY, face.blink, physicalCopy);
+    drawEye(face.left, face.centerX, face.centerY, face.blink, physicalCopy,
+            pupilReveal);
+    drawEye(face.right, face.centerX, face.centerY, face.blink, physicalCopy,
+            pupilReveal);
     if (physicalCopy)
         M5.Display.setRotation(2);
     if (targetExpression_ == ExpressionId::Dizzy && !chargingAnimationActive_) {

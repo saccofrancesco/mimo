@@ -179,7 +179,7 @@ class MimoFace {
                              int8_t side, uint32_t nowMs);
     void render(uint32_t nowMs);
     void drawEye(const EyePose &eye, float centerX, float centerY, float blink,
-                 bool physicalCopy);
+                 bool physicalCopy, float pupilReveal);
     DirtyRect eyeBounds(const EyePose &eye, float centerX, float centerY,
                         float blink) const;
     void clearDirtyRect(const DirtyRect &rect);
@@ -245,6 +245,7 @@ class MimoFace {
     DizzyMotion dizzyMotion_;
     uint32_t dizzyUpdatedMs_ = 0;
     bool sensorDizzy_ = false;
+    bool dizzyPupilRecoveryActive_ = false;
 
     // Touch, tilt, shake, and swipe targets blend into the rendered pose.
     bool touchActive_ = false;
