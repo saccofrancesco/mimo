@@ -2,6 +2,7 @@
 
 #include "mimo.h"
 #include "mimoConfig.h"
+#include "mimoColors.h"
 #include "mimoMath.h"
 
 #include <algorithm>
@@ -25,7 +26,8 @@ constexpr uint8_t kDoubleBlinkPercent = 40;
 constexpr uint32_t kAmbientRestMinMs = 2500;
 constexpr uint32_t kAmbientRestMaxMs = 5500;
 constexpr uint16_t kBackground = TFT_BLACK;
-constexpr uint16_t kEyeColor = TFT_WHITE;
+constexpr uint16_t kEyeColor = mimoColors::kEye;
+constexpr uint16_t kPupilColor = mimoColors::kPupil;
 void waitForDisplayRefresh() {
     if (M5.getBoard() != m5::board_t::board_M5StopWatch ||
         !M5.Display.getPanel()->getAutoDisplay())
@@ -1802,7 +1804,7 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
                         const int step =
                             physicalCopy ? -bounds.width : bounds.width;
                         for (int y = clippedTop; y <= clippedBottom; ++y) {
-                            *pixel = kBackground;
+                            *pixel = kPupilColor;
                             if (y != clippedBottom)
                                 pixel += step;
                         }
@@ -1810,7 +1812,7 @@ void MimoFace::drawEye(const EyePose &eye, float centerX, float centerY,
                 } else {
                     M5.Display.writeFastVLine(x, darkTop,
                                               darkBottom - darkTop + 1,
-                                              kBackground);
+                                              kPupilColor);
                 }
             }
         }
