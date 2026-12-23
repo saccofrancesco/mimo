@@ -130,7 +130,8 @@ class MimoFace {
     void setShakeTarget(float normalizedX, float normalizedY, float intensity);
 
     void startShakeReaction(uint32_t nowMs);
-    void setDizzyDrive(float x, float y);
+    void addDizzySwing(float x, float y);
+    bool dizzySettled() const { return dizzyMotion_.settled(); }
 
     void reactToPowerConnection(uint32_t nowMs);
 
@@ -241,8 +242,6 @@ class MimoFace {
 
     DizzyMotion dizzyMotion_;
     uint32_t dizzyUpdatedMs_ = 0;
-    float dizzyDriveX_ = 0;
-    float dizzyDriveY_ = 0;
     bool sensorDizzy_ = false;
 
     // Touch, tilt, shake, and swipe targets blend into the rendered pose.

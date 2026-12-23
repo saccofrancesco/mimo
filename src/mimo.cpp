@@ -717,39 +717,65 @@ constexpr MimoFace::Keyframe kSleepyFrames[] = {
 // This pose also serves as the swipe preview. Physics supplies the motion.
 constexpr MimoFace::Keyframe kDizzyFrames[] = {
     {makePose(eye(-168, -4, 154, 174), eye(168, 4, 154, 174)),
-     200, 2200, MimoFace::Easing::Smooth},
+     200, 6800, MimoFace::Easing::Smooth},
 };
 
-// The pupils converge on the connector at the top of the port-up display,
-// then follow the face as it springs away from the contact.
+// A slow intake, sustained electrical boost, then a satisfied release.
+// Keep the effect in the same white eye silhouettes as the other expressions.
 constexpr MimoFace::Keyframe kPlugInFrames[] = {
-    // Notice the connector overhead.
-    {makePose(eye(-184, -6, 198, 280, 0, -3, 0.06f, 0.67f, -0.95f),
-              eye(184, -6, 198, 265, 0, 3, 0.06f, -0.67f, -0.95f),
-              1, 0, -8, 0, 0, 0),
-     150, 230, MimoFace::Easing::Snappy},
-    // Gather into the contact above.
-    {makePose(eye(-167, -8, 226, 35, -24, -4, 0, 0, 0),
-              eye(167, -8, 226, 45, -24, 4, 0, 0, 0),
-              0.98f, 0, -37, 0, 0, 0),
-     250, 130, MimoFace::Easing::Gather},
-    // The charge shoots through the face.
-    {makePose(eye(-174, 2, 130, 360, 0, -4, 0, 0.14f, 0.52f),
-              eye(174, 2, 150, 335, 0, 4, 0, -0.14f, 0.52f),
-              1.02f, 0, 42, 0, 0, 0),
-     130, 100, MimoFace::Easing::Brake},
-    // Squeeze into a delighted crescent.
-    {makePose(eye(-183, -3, 223, 35, 68, -2, 0, 0, 0),
-              eye(183, -3, 223, 42, 62, 2, 0, 0, 0),
-              1, 0, 3, 0, 0, 0),
-     260, 180, MimoFace::Easing::Smooth},
-    // Release a long relieved exhale.
-    {makePose(eye(-183, -3, 223, 51, 41, -2, 0, 0, 0),
-              eye(183, -3, 223, 51, 41, 2, 0, 0, 0),
-              1, 0, -9, 0, 0, 0),
-     560, 600, MimoFace::Easing::Smooth},
+    // Notice power arriving from the connector above.
+    {makePose(eye(-184, -6, 198, 280, 0, -3, 0.04f, 0.45f, -0.85f),
+              eye(184, -6, 198, 268, 0, 3, 0.04f, -0.45f, -0.85f),
+              1, 0, -18, 0, -3),
+     400, 250, MimoFace::Easing::Smooth},
+    // Gather: sink and squeeze before the energy lifts the face.
+    {makePose(eye(-177, 3, 224, 42, -25, -3),
+              eye(177, 5, 222, 48, -22, 3),
+              0.96f, 0, 25, 0, 3),
+     750, 200, MimoFace::Easing::Gather},
+    // Open into a bright, alert boost with concentrated pupils.
+    {makePose(eye(-178, -5, 204, 322, 0, -2, 0, 0, -0.12f, 0.52f),
+              eye(178, -3, 200, 310, 0, 2, 0, 0, -0.12f, 0.55f),
+              1.035f, 0, -28, 0, -2),
+     600, 2200, MimoFace::Easing::Brake},
+    // Let the last pulse melt into a contented smile.
+    {makePose(eye(-182, -3, 224, 42, 57, -2),
+              eye(182, -2, 222, 45, 54, 2),
+              1.01f, 0, -14),
+     650, 250, MimoFace::Easing::Smooth},
+    // Exhale and reopen, still a little brighter than before.
+    {makePose(eye(-182, -2, 204, 278, 0, -1, 0, 0, 0, 0.92f),
+              eye(182, 0, 202, 268, 0, 1, 0, 0, 0, 0.94f),
+              1.005f, 0, -8),
+     800, 200, MimoFace::Easing::Smooth},
 };
-constexpr uint16_t kPlugInReleaseMs = 320;
+constexpr uint16_t kPlugInReleaseMs = 900;
+constexpr uint16_t kPlugInBoostStartMs = 1600;
+constexpr uint16_t kPlugInBoostEndMs = 4400;
+
+// Three slow swells carry a small, faster tremor. The envelope is zero at
+// both ends, so neither the boost nor its removal introduces a pose jump.
+MimoFace::Pose energizePose(MimoFace::Pose pose, uint32_t elapsedMs) {
+    if (elapsedMs <= kPlugInBoostStartMs || elapsedMs >= kPlugInBoostEndMs)
+        return pose;
+    const float t = (elapsedMs - kPlugInBoostStartMs) / 1000.0f;
+    const float duration = (kPlugInBoostEndMs - kPlugInBoostStartMs) / 1000.0f;
+    const float envelope = sinf(kPi * t / duration);
+    const float swell = 0.5f - 0.5f * cosf(6.0f * kPi * t / duration);
+    const float energy = envelope * (0.35f + 0.65f * swell);
+    const float tremor = sinf(2.0f * kPi * 8.0f * t);
+    pose.faceX += 5.0f * energy * tremor;
+    pose.faceY -= 13.0f * energy;
+    pose.faceScale *= 1.0f + 0.035f * energy;
+    pose.headRoll += 0.9f * energy * sinf(2.0f * kPi * 6.0f * t);
+    pose.leftEye.height *= 1.0f + 0.045f * energy;
+    pose.rightEye.height *= 1.0f + 0.035f * energy;
+    pose.leftEye.y += 3.0f * energy * tremor;
+    pose.rightEye.y -= 3.0f * energy * tremor;
+    pose.leftEye.pupilScale *= 1.0f - 0.18f * energy;
+    pose.rightEye.pupilScale *= 1.0f - 0.18f * energy;
+    return pose;
+}
 
 template <size_t Count>
 constexpr uint8_t frameCount(const MimoFace::Keyframe (&)[Count]) {
@@ -1395,9 +1421,9 @@ void MimoFace::setShakeTarget(float normalizedX, float normalizedY,
                     kShakeTravelY * shakeIntensityTarget_;
 }
 
-void MimoFace::setDizzyDrive(float x, float y) {
-    dizzyDriveX_ = x;
-    dizzyDriveY_ = y;
+void MimoFace::addDizzySwing(float x, float y) {
+    if (sensorDizzy_ && targetExpression_ == ExpressionId::Dizzy)
+        dizzyMotion_.push(x, y);
 }
 
 void MimoFace::startShakeReaction(uint32_t nowMs) {
@@ -1406,7 +1432,7 @@ void MimoFace::startShakeReaction(uint32_t nowMs) {
 }
 
 void MimoFace::animateDizzy(uint32_t nowMs, float designScale) {
-    float x = dizzyDriveX_, y = dizzyDriveY_;
+    float x = 0, y = 0;
     if (!sensorDizzy_) {
         // Manual playback demonstrates the same physics on a stationary
         // device. Leave the last part of the cycle free to settle.
@@ -1442,16 +1468,18 @@ void MimoFace::reactToPowerConnection(uint32_t nowMs) {
 // The expression timeline keeps running beneath the reaction. Blend back to
 // its live pose so a loop or gesture can continue from its current frame.
 MimoFace::Pose MimoFace::chargingPose(const Pose &underlying, uint32_t nowMs) {
-    uint32_t elapsed = nowMs - chargingAnimationStartedMs_;
+    const uint32_t reactionElapsed = nowMs - chargingAnimationStartedMs_;
+    uint32_t elapsed = reactionElapsed;
     const Pose *from = &underlying;
     for (const Keyframe &frame : kPlugInFrames) {
         if (elapsed < frame.transitionMs)
-            return interpolate(*from, frame.pose,
-                               elapsed / static_cast<float>(frame.transitionMs),
-                               frame.easing);
+            return energizePose(
+                interpolate(*from, frame.pose,
+                            elapsed / static_cast<float>(frame.transitionMs),
+                            frame.easing), reactionElapsed);
         elapsed -= frame.transitionMs;
         if (elapsed < frame.holdMs)
-            return frame.pose;
+            return energizePose(frame.pose, reactionElapsed);
         elapsed -= frame.holdMs;
         from = &frame.pose;
     }
@@ -1460,6 +1488,7 @@ MimoFace::Pose MimoFace::chargingPose(const Pose &underlying, uint32_t nowMs) {
                            elapsed / static_cast<float>(kPlugInReleaseMs),
                            Easing::Smooth);
     chargingAnimationActive_ = false;
+    scheduleNextBlink(nowMs, true);
     return underlying;
 }
 
