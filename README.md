@@ -142,6 +142,36 @@ If the board does not start after upload, enter download mode by connecting it o
 
 ---
 
+## 🎨 Local eye colors
+
+The tracked root file `mimo.local.h` contains three profiles. `DEFAULT` keeps
+the original white eyes (`0xFFFF`) and black pupils (`0x0000`). `YELLOW` uses
+warm yellow eyes with darker amber pupils; `PURPLE` uses soft lavender eyes
+with deep violet pupils. Eye and pupil colors are stored as RGB565 hexadecimal
+values. To convert 8-bit RGB components (`r`, `g`, `b`) to RGB565, use
+`((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)`. Keep the pupil darker than
+the eye so it remains visible.
+
+For a temporary test, change `MIMO_SELECTED_PROFILE` near the top of
+`mimo.local.h` before building. Choose one line:
+
+```cpp
+#define MIMO_SELECTED_PROFILE MIMO_PROFILE_DEFAULT
+// Change DEFAULT to MIMO_PROFILE_YELLOW or MIMO_PROFILE_PURPLE when testing.
+```
+
+Then use the build or upload command in Quickstart. The selected profile is
+compiled into the firmware, so build and flash again whenever you switch
+profiles. This lets you flash the yellow theme to one StopWatch and the purple
+theme to the other, while returning to the default theme by selecting
+`MIMO_PROFILE_DEFAULT`.
+
+To add another profile, define a unique profile ID and its eye/pupil colors in
+`mimo.local.h`, then add a matching `#elif` branch in the profile selection
+block. For example, define `MIMO_PROFILE_THIRD 3`, `MIMO_THIRD_EYE_COLOR`, and
+`MIMO_THIRD_PUPIL_COLOR`, then map those colors to `MIMO_EYE_COLOR` and
+`MIMO_PUPIL_COLOR` in the new branch.
+
 ## ⌨️ Serial Commands
 
 Send an expression name followed by a newline at **115200 baud**. Commands are case-insensitive. Aliases are shown in parentheses.
