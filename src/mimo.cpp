@@ -1455,8 +1455,8 @@ void MimoFace::animateDizzy(uint32_t nowMs, float designScale) {
     (void)designScale;
 }
 
-// Restore the original off-centre spinning rings inside each white eye.
-// Lightning strokes are deliberately omitted.
+// The rotating rings use the selected eye and pupil colors, so every palette
+// carries its identity through the dizzy animation. Lightning is omitted.
 void MimoFace::drawDizzyEyePattern(const EyePose &eye, float centerX,
                                    float centerY, int8_t side, uint32_t nowMs) {
     const float eyeX = centerX + eye.x;
@@ -1469,8 +1469,8 @@ void MimoFace::drawDizzyEyePattern(const EyePose &eye, float centerX,
     const float phase = time * (3.0f + shakeIntensity_ * 1.8f) +
                         (side > 0 ? kPi : 0.0f);
     constexpr float kRadiusScale[] = {0.74f, 0.58f, 0.43f, 0.29f, 0.14f};
-    constexpr uint16_t kColors[] = {kBackground, kEyeColor, kBackground,
-                                    kEyeColor, kBackground};
+    constexpr uint16_t kColors[] = {kEyeColor, kPupilColor, kEyeColor,
+                                    kPupilColor, kEyeColor};
     for (uint8_t index = 0; index < 5; ++index) {
         const float orbit = radius * (0.025f + index * 0.014f);
         const float layerPhase = phase + index * 0.82f;
