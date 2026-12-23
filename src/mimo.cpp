@@ -115,6 +115,11 @@ constexpr MimoFace::MotionProfile kSurprisedMotion = makeMotion(
 constexpr MimoFace::MotionProfile kSleepyMotion = makeMotion(
     oscillator(0, 0, 0), oscillator(0, 0, 0), oscillator(0, 0, 0),
     oscillator(0, 0, 0), oscillator(1, 0, 0), 250, 400);
+// Keep the gentle imbalance from the original dizzy expression beneath the
+// spinning-eye overlay.
+constexpr MimoFace::MotionProfile kDizzyMotion = makeMotion(
+    oscillator(0, 5, 6), oscillator(0, 7, 6.4f), oscillator(0, 5, 7),
+    oscillator(0, 4, 8.8f), oscillator(1, 0.012f, 4.2f), 140, 300);
 
 // Keep the gaze fixed on the sound while the face breathes beneath it.
 constexpr MimoFace::MotionProfile kListeningMotion =
@@ -714,10 +719,21 @@ constexpr MimoFace::Keyframe kSleepyFrames[] = {
      850, 150, MimoFace::Easing::Smooth},
 };
 
-// This pose also serves as the swipe preview. Physics supplies the motion.
+// Full-size eyes trace the original lopsided dizzy loop beneath the spinning
+// rings. Keep the eye silhouettes open so the animation does not shrink them.
 constexpr MimoFace::Keyframe kDizzyFrames[] = {
-    {makePose(eye(-168, -4, 154, 174), eye(168, 4, 154, 174)),
-     200, 6800, MimoFace::Easing::Smooth},
+    {makePose(eye(-175, 0, 219, 226), eye(181, 0, 257, 258),
+              1, -38, -10, 0, 0, -18),
+     290, 40, MimoFace::Easing::Brake},
+    {makePose(eye(-179, 0, 245, 248), eye(176, 0, 218, 224),
+              1, -5, 44, 0, 0, -5),
+     230, 0, MimoFace::Easing::Fall},
+    {makePose(eye(-180, 0, 260, 261), eye(176, 0, 220, 225),
+              1, 39, 2, 0, 0, 18),
+     270, 70, MimoFace::Easing::Brake},
+    {makePose(eye(-177, 0, 230, 239), eye(179, 0, 249, 252),
+              1, 4, -36, 0, 0, 5),
+     380, 80, MimoFace::Easing::Smooth},
 };
 
 // A slow intake, sustained electrical boost, then a satisfied release.
@@ -727,33 +743,33 @@ constexpr MimoFace::Keyframe kPlugInFrames[] = {
     {makePose(eye(-184, -6, 198, 280, 0, -3, 0.04f, 0.45f, -0.85f),
               eye(184, -6, 198, 268, 0, 3, 0.04f, -0.45f, -0.85f),
               1, 0, -18, 0, -3),
-     400, 250, MimoFace::Easing::Smooth},
+     300, 155, MimoFace::Easing::Smooth},
     // Gather: sink and squeeze before the energy lifts the face.
     {makePose(eye(-177, 3, 224, 42, -25, -3),
               eye(177, 5, 222, 48, -22, 3),
               0.96f, 0, 25, 0, 3),
-     750, 200, MimoFace::Easing::Gather},
-    // Open into a bright, alert boost with concentrated pupils.
-    {makePose(eye(-178, -5, 204, 322, 0, -2, 0, 0, -0.12f, 0.52f),
-              eye(178, -3, 200, 310, 0, 2, 0, 0, -0.12f, 0.55f),
-              1.035f, 0, -28, 0, -2),
-     600, 2200, MimoFace::Easing::Brake},
-    // Let the last pulse melt into a contented smile.
-    {makePose(eye(-182, -3, 224, 42, 57, -2),
-              eye(182, -2, 222, 45, 54, 2),
-              1.01f, 0, -14),
-     650, 250, MimoFace::Easing::Smooth},
-    // Exhale and reopen, still a little brighter than before.
-    {makePose(eye(-182, -2, 204, 278, 0, -1, 0, 0, 0, 0.92f),
-              eye(182, 0, 202, 268, 0, 1, 0, 0, 0, 0.94f),
-              1.005f, 0, -8),
-     800, 200, MimoFace::Easing::Smooth},
+     525, 140, MimoFace::Easing::Gather},
+    // Open into a soft, rounded boost with warm, readable pupils.
+    {makePose(eye(-178, -2, 204, 258, 3, -1, 0, 0, -0.04f, 0.84f),
+              eye(178, 0, 200, 250, 3, 1, 0, 0, -0.04f, 0.86f),
+              1.018f, 0, -17, 0, -1),
+     420, 1540, MimoFace::Easing::Smooth},
+    // Melt into a small, happy crescent between the pulses.
+    {makePose(eye(-182, -3, 224, 46, 48, -2),
+              eye(182, -2, 222, 48, 47, 2),
+              1.005f, 0, -7),
+     455, 175, MimoFace::Easing::Smooth},
+    // A final gentle blink-like dip and reopen before settling.
+    {makePose(eye(-182, -2, 204, 246, 2, -1, 0, 0, 0, 0.9f),
+              eye(182, 0, 202, 240, 2, 1, 0, 0, 0, 0.92f),
+              1.002f, 0, -5),
+     560, 140, MimoFace::Easing::Smooth},
 };
-constexpr uint16_t kPlugInReleaseMs = 900;
-constexpr uint16_t kPlugInBoostStartMs = 1600;
-constexpr uint16_t kPlugInBoostEndMs = 4400;
+constexpr uint16_t kPlugInReleaseMs = 630;
+constexpr uint16_t kPlugInBoostStartMs = 1120;
+constexpr uint16_t kPlugInBoostEndMs = 3080;
 
-// Three slow swells carry a small, faster tremor. The envelope is zero at
+// Two gentle swells carry a tiny buoyant wobble. The envelope is zero at
 // both ends, so neither the boost nor its removal introduces a pose jump.
 MimoFace::Pose energizePose(MimoFace::Pose pose, uint32_t elapsedMs) {
     if (elapsedMs <= kPlugInBoostStartMs || elapsedMs >= kPlugInBoostEndMs)
@@ -761,19 +777,19 @@ MimoFace::Pose energizePose(MimoFace::Pose pose, uint32_t elapsedMs) {
     const float t = (elapsedMs - kPlugInBoostStartMs) / 1000.0f;
     const float duration = (kPlugInBoostEndMs - kPlugInBoostStartMs) / 1000.0f;
     const float envelope = sinf(kPi * t / duration);
-    const float swell = 0.5f - 0.5f * cosf(6.0f * kPi * t / duration);
+    const float swell = 0.5f - 0.5f * cosf(4.0f * kPi * t / duration);
     const float energy = envelope * (0.35f + 0.65f * swell);
-    const float tremor = sinf(2.0f * kPi * 8.0f * t);
-    pose.faceX += 5.0f * energy * tremor;
-    pose.faceY -= 13.0f * energy;
-    pose.faceScale *= 1.0f + 0.035f * energy;
-    pose.headRoll += 0.9f * energy * sinf(2.0f * kPi * 6.0f * t);
-    pose.leftEye.height *= 1.0f + 0.045f * energy;
-    pose.rightEye.height *= 1.0f + 0.035f * energy;
-    pose.leftEye.y += 3.0f * energy * tremor;
-    pose.rightEye.y -= 3.0f * energy * tremor;
-    pose.leftEye.pupilScale *= 1.0f - 0.18f * energy;
-    pose.rightEye.pupilScale *= 1.0f - 0.18f * energy;
+    const float buoyancy = sinf(2.0f * kPi * 2.4f * t);
+    pose.faceX += 1.4f * energy * buoyancy;
+    pose.faceY -= 5.0f * energy;
+    pose.faceScale *= 1.0f + 0.014f * energy;
+    pose.headRoll += 0.25f * energy * buoyancy;
+    pose.leftEye.height *= 1.0f + 0.018f * energy;
+    pose.rightEye.height *= 1.0f + 0.016f * energy;
+    pose.leftEye.y += 0.8f * energy * buoyancy;
+    pose.rightEye.y -= 0.8f * energy * buoyancy;
+    pose.leftEye.pupilScale *= 1.0f - 0.07f * energy;
+    pose.rightEye.pupilScale *= 1.0f - 0.07f * energy;
     return pose;
 }
 
@@ -812,7 +828,7 @@ constexpr MimoFace::ExpressionSpec kExpressions[] = {
      kSleepyMotion, false},
     {kDizzyFrames, frameCount(kDizzyFrames), MimoFace::PlaybackMode::Once,
      kNoBlink,
-     kIdleMotion, false},
+     kDizzyMotion, false},
 };
 
 static_assert(sizeof(kExpressions) / sizeof(kExpressions[0]) ==
@@ -1434,25 +1450,44 @@ void MimoFace::startShakeReaction(uint32_t nowMs) {
 void MimoFace::animateDizzy(uint32_t nowMs, float designScale) {
     float x = 0, y = 0;
     if (!sensorDizzy_) {
-        // Manual playback demonstrates the same physics on a stationary
-        // device. Leave the last part of the cycle free to settle.
+        // Manual playback keeps a little drift while the eyes spin.
         const uint32_t t = nowMs - transitionStartedMs_;
         if (t < 1550) {
-            x += 0.88f * sinf(t * 0.019f);
-            y += 0.82f * sinf(t * 0.014f);
+            x = 0.88f * sinf(t * 0.019f);
+            y = 0.82f * sinf(t * 0.014f);
         }
     }
     const float dt = std::min(0.05f, (nowMs - dizzyUpdatedMs_) * 0.001f);
     dizzyUpdatedMs_ = nowMs;
     dizzyMotion_.advance(dt, x, y);
-    const float weight = 1 - swipePreviewAmount_;
-    auto apply = [weight, designScale](EyePose &eye, const DizzyMotion::Body &b) {
-        EyePose moving = eye;
-        DizzyMotion::pose(moving, b, designScale);
-        eye = interpolateEye(eye, moving, weight);
-    };
-    apply(displayed_.left, dizzyMotion_.left);
-    apply(displayed_.right, dizzyMotion_.right);
+    (void)designScale;
+}
+
+// Restore the original off-centre spinning rings inside each white eye.
+// Lightning strokes are deliberately omitted.
+void MimoFace::drawDizzyEyePattern(const EyePose &eye, float centerX,
+                                   float centerY, int8_t side, uint32_t nowMs) {
+    const float eyeX = centerX + eye.x;
+    const float eyeY = centerY + eye.y;
+    const float radius = std::min(eye.width, eye.height) * 0.5f;
+    if (radius < 8.0f)
+        return;
+
+    const float time = nowMs / 1000.0f;
+    const float phase = time * (3.0f + shakeIntensity_ * 1.8f) +
+                        (side > 0 ? kPi : 0.0f);
+    constexpr float kRadiusScale[] = {0.74f, 0.58f, 0.43f, 0.29f, 0.14f};
+    constexpr uint16_t kColors[] = {kBackground, kEyeColor, kBackground,
+                                    kEyeColor, kBackground};
+    for (uint8_t index = 0; index < 5; ++index) {
+        const float orbit = radius * (0.025f + index * 0.014f);
+        const float layerPhase = phase + index * 0.82f;
+        const int layerX = lroundf(eyeX + cosf(layerPhase) * orbit);
+        const int layerY = lroundf(eyeY + sinf(layerPhase) * orbit);
+        const int layerRadius = std::max(
+            2, static_cast<int>(lroundf(radius * kRadiusScale[index])));
+        M5.Display.fillCircle(layerX, layerY, layerRadius, kColors[index]);
+    }
 }
 
 void MimoFace::reactToPowerConnection(uint32_t nowMs) {
@@ -1522,7 +1557,7 @@ void MimoFace::updateInteraction(uint32_t nowMs) {
     // The small overshoot is intentional: the face appears to have mass instead
     // of merely copying the device position at the instant a shake begins.
     constexpr float kShakeStiffness = 235.0f;
-    constexpr float kShakeDamping = 18.0f;
+    constexpr float kShakeDamping = 30.0f;
     mimoMath::updateSpringAxis(shakeTargetX_, kShakeStiffness, kShakeDamping,
                                elapsedSeconds, shakeOffsetX_, shakeVelocityX_);
     mimoMath::updateSpringAxis(shakeTargetY_, kShakeStiffness, kShakeDamping,
@@ -2084,6 +2119,10 @@ void MimoFace::render(uint32_t nowMs) {
     drawEye(face.right, face.centerX, face.centerY, face.blink, physicalCopy);
     if (physicalCopy)
         M5.Display.setRotation(2);
+    if (targetExpression_ == ExpressionId::Dizzy && !chargingAnimationActive_) {
+        drawDizzyEyePattern(face.left, face.centerX, face.centerY, -1, nowMs);
+        drawDizzyEyePattern(face.right, face.centerX, face.centerY, 1, nowMs);
+    }
     waitForDisplayRefresh();
     M5.Display.endWrite();
 

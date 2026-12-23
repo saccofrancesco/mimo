@@ -175,6 +175,8 @@ class MimoFace {
     void updateInteraction(uint32_t nowMs);
     Pose chargingPose(const Pose &underlying, uint32_t nowMs);
     void animateDizzy(uint32_t nowMs, float designScale);
+    void drawDizzyEyePattern(const EyePose &eye, float centerX, float centerY,
+                             int8_t side, uint32_t nowMs);
     void render(uint32_t nowMs);
     void drawEye(const EyePose &eye, float centerX, float centerY, float blink,
                  bool physicalCopy);
