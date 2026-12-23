@@ -32,9 +32,11 @@ class DizzyMotion {
     }
 
     bool settled() const {
-        return !count_ && quiet_ > 3.0f &&
-               hypotf(left.vx, left.vy) < 70 &&
-               hypotf(right.vx, right.vy) < 70;
+        return !count_ && quiet_ > 1.2f &&
+               hypotf(left.vx, left.vy) < 20 &&
+               hypotf(left.x + 190, left.y) < 3 &&
+               hypotf(right.vx, right.vy) < 20 &&
+               hypotf(right.x - 190, right.y) < 3;
     }
 
     void advance(float seconds, float ax = 0, float ay = 0) {
@@ -49,22 +51,25 @@ class DizzyMotion {
         while (seconds > 0) {
             const float dt = std::min(seconds, 0.006f);
             seconds -= dt;
-            if (count_ && (age_ >= 0.36f || (hit_ && age_ >= 0.18f))) {
+            if (count_ && (age_ >= 0.18f || (hit_ && age_ >= 0.09f))) {
                 const Swing swing = swings_[head_];
                 head_ = (head_ + 1) % kCapacity;
                 --count_;
-                left.vx = left.vx * 0.15f + swing.x * 3000;
-                left.vy = left.vy * 0.15f + swing.y * 3000;
-                right.vx = right.vx * 0.15f + swing.x * 2700;
-                right.vy = right.vy * 0.15f + swing.y * 2700;
-                age_ = 0; quiet_ = 0; hit_ = false;
+                // Pending swings retain their order but inherit the decay
+                // since actual input stopped, rather than restarting it.
+                const float energy = expf(-5.0f * std::max(0.0f, quiet_ - 0.15f));
+                left.vx = left.vx * 0.15f + swing.x * 3000 * energy;
+                left.vy = left.vy * 0.15f + swing.y * 3000 * energy;
+                right.vx = right.vx * 0.15f + swing.x * 2700 * energy;
+                right.vy = right.vy * 0.15f + swing.y * 2700 * energy;
+                age_ = 0; hit_ = false;
             }
             age_ += dt;
             quiet_ += dt;
-            // Keep the fast ricochet, then ease into a light home spring.
-            // Avoid a strong damping ramp that reads as a sudden brake.
+            // Ramp into a critically damped return after input stops.
+            // The input clock is not restarted by queued playback.
             const float settle = std::max(0.0f, std::min(1.0f,
-                (quiet_ - 2.4f) / 1.3f));
+                (quiet_ - 0.15f) / 0.35f));
             const bool leftHit = move(left, -190, settle, dt);
             const bool rightHit = move(right, 190, settle, dt);
             hit_ = hit_ || leftHit || rightHit;
@@ -104,10 +109,9 @@ class DizzyMotion {
     bool hit_ = false, driven_ = false;
 
     static bool move(Body &b, float home, float settle, float dt) {
-        // Twice the settling frequency: spring scales quadratically, damping
-        // linearly, preserving the character of the shorter return.
-        const float spring = 40 * settle;
-        const float damping = 0.16f + 3.2f * settle;
+        // Critical damping removes the slow oscillation around home.
+        const float spring = 225 * settle;
+        const float damping = 0.16f + 30.0f * settle;
         b.vx += ((home - b.x) * spring - damping * b.vx) * dt;
         b.vy += (-b.y * spring - damping * b.vy) * dt;
         b.x += b.vx * dt;
