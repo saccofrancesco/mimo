@@ -70,8 +70,11 @@ void MimoInteractions::handleChargingState(uint32_t nowMs) {
     if (connected == externalPowerConnected_)
         return;
     externalPowerConnected_ = connected;
-    if (connected)
+    if (connected) {
         face_.reactToPowerConnection(nowMs);
+        // A short, distinct haptic tick marks the first electric tingle.
+        device_.vibrate(190, 85);
+    }
 }
 
 void MimoInteractions::triggerExpression(ExpressionId expression,
