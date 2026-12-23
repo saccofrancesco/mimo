@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-// A private root-level mimo.local.h can set profile colors. The local header is
-// deliberately ignored by Git so each machine can build its own identity.
+// Root-level mimo.local.h selects a tracked eye and pupil color profile.
+// Keep the original white-eye, black-pupil palette as the fallback.
 #if __has_include("../mimo.local.h")
 #include "../mimo.local.h"
 #endif
