@@ -87,7 +87,7 @@ for formats and regeneration commands.
 - **Idle personality** – After each automatic action, Mimo rests for a random 2.5–5.5 seconds, then looks around or plays Listening, Thinking, Excited, Curious, Confused, or Sad. A shuffled set gives every action a turn and prevents consecutive repeats. Blinking has its own rhythm; held tilt does not pause automatic playback.
 - **Touch reactions** – Tap, hold, and swipe to change expressions or move Mimo's gaze.
 - **Motion reactions** – Tilt the StopWatch to guide Mimo's gaze or shake it to trigger a dizzy reaction.
-- **Charging reaction** – When USB power connects, Mimo gives a short vibration as it notices the connector, gathers energy, bobs through two soft pulses, smiles, and settles back to normal in about five seconds.
+- **Charging reaction** – When USB power connects, Mimo gives a short vibration as it notices the connector, gathers energy, bobs through three lively pulses, smiles, and settles back to normal in about six seconds.
 - **Haptic feedback** – The built-in vibration motor responds to key interactions.
 - **Serial control** – Trigger expressions from a serial monitor or another serial client.
 
