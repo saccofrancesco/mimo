@@ -553,54 +553,44 @@ constexpr MimoFace::Keyframe kAngryFrames[] = {
      250, 0, MimoFace::Easing::Smooth},
 };
 
-// Surprised: 180 frames at 60 fps. Arrival frames use the standard entry.
-// A swipe blends into the first pose faster. The last eye argument controls
-// pupil size independently of the face moving toward or away from us.
+// Surprised: about 155 frames at 60 fps. Keep the eyes round and the pupils
+// open so the quick reaction reads as a cute, curious "oh!" instead of a stare.
 constexpr MimoFace::Keyframe kSurprisedFrames[] = {
-    // F15: pull straight back, keeping the gaze fixed on the viewer.
-    {makePose(eye(-186, -6, 221, 294, 1, -2, 0, 0, 0.09f, 0.51f),
-              eye(186, -2, 215, 287, 1, 2, 0, 0, 0.09f, 0.54f),
-              0.825f, -6, -33, -1, -3, -2),
+    // F15: glance up with a small, soft lift.
+    {makePose(eye(-186, -5, 210, 239, 3, -2, 0, 0, -0.14f, 0.96f),
+              eye(186, -2, 207, 236, 3, 2, 0, 0, -0.14f, 0.98f),
+              0.965f, 0, -14, 0, -1, -1),
      250, 0, MimoFace::Easing::Smooth},
-    // F21: the pupils contract a beat after the head stops.
-    {makePose(eye(-186, -6, 224, 302, 1, -2, 0, 0, 0.09f, 0.3f),
-              eye(186, -2, 223, 298, 1, 2, 0, 0, 0.09f, 0.3f),
-              0.825f, -6, -33, -1, -3, -2),
-     100, 50, MimoFace::Easing::Brake},
-    // F30: rush forward to check what just happened.
-    {makePose(eye(-181, 0, 256, 315, 0, 0, 0, 0, 0, 0.32f),
-              eye(181, 0, 256, 315, 0, 0, 0, 0, 0, 0.32f),
-              1.105f, 2, 6),
-     150, 0, MimoFace::Easing::Snappy},
-    // F42: settle into two circles and hold absolutely still.
-    {makePose(eye(-184, 0, 270, 270, 0, 0, 0, 0, 0, 0.34f),
-              eye(184, 0, 270, 270, 0, 0, 0, 0, 0, 0.34f),
-              1.035f, 0, -6),
-     200, 650, MimoFace::Easing::Smooth},
-    // F87: a reflex blink breaks the freeze.
-    {makePose(eye(-183, 3, 249, 21, -19, 0, 0, 0, 0, 0.34f),
-              eye(183, 3, 249, 21, -19, 0, 0, 0, 0, 0.34f),
-              1, 0, 6),
-     100, 50, MimoFace::Easing::Smooth},
-    // F96: still there. Keep the pupils small for one more beat.
-    {makePose(eye(-184, -3, 253, 283, 1, 0, 0, 0, 0, 0.46f),
-              eye(184, 0, 248, 276, 1, 0, 0, 0, 0, 0.46f),
-              1.015f, 0, -9),
-     100, 250, MimoFace::Easing::Brake},
-    // F117: a deeper nod on the second blink.
-    {makePose(eye(-184, 6, 235, 21, -24, -2, 0, 0, 0, 0.46f),
-              eye(184, 5, 232, 24, -22, 2, 0, 0, 0, 0.46f),
-              0.987f, 4, 15, 0, 2, 1),
-     100, 50, MimoFace::Easing::Smooth},
-    // F132: one eye recovers more slowly as the pupils widen again.
-    {makePose(eye(-187, -4, 216, 296, 2, -1, 0, 0, 0, 0.82f),
-              eye(187, 5, 219, 234, 2, 2, 0.08f, 0, 0, 0.79f),
-              1, 3, -13, 0, -1, 2),
-     200, 150, MimoFace::Easing::Smooth},
-    // F168: exhale, leaving a little extra height in the eyes.
-    {makePose(eye(-189, -2, 202, 291, 3, -1),
-              eye(189, 2, 199, 271, 3, 1)),
-     450, 200, MimoFace::Easing::Smooth},
+    // F24: round out the eyes while the pupils stay comfortably large.
+    {makePose(eye(-186, -4, 220, 267, 3, -2, 0, 0, -0.18f, 0.92f),
+              eye(186, 0, 216, 262, 3, 2, 0, 0, -0.17f, 0.92f),
+              1.015f, 0, -16, 0, -2, -2),
+     140, 180, MimoFace::Easing::Brake},
+    // F42: bounce up gently, with a tiny tilt to keep the look playful.
+    {makePose(eye(-184, -1, 220, 263, 4, -3, 0, 0, -0.08f, 0.96f),
+              eye(185, 2, 218, 258, 4, 3, 0, 0, -0.06f, 0.96f),
+              1.028f, 0, -20, 0, -2, 3),
+     170, 420, MimoFace::Easing::Smooth},
+    // F78: turn the held surprise into a quick, smiling blink.
+    {makePose(eye(-184, 2, 222, 42, 45, -4),
+              eye(184, 0, 219, 43, 43, 4),
+              1.008f, 0, -8, 0, 1, 2),
+     160, 100, MimoFace::Easing::Smooth},
+    // F93: reopen with a curious gaze and a slight head tilt.
+    {makePose(eye(-184, -3, 214, 247, 4, -4, 0, -0.1f, -0.18f, 0.98f),
+              eye(184, -1, 217, 250, 4, 4, 0, -0.08f, -0.16f, 0.98f),
+              1.0f, 2, -12, 1, 0, 4),
+     180, 280, MimoFace::Easing::Brake},
+    // F123: one eye lingers in a playful squint before both settle.
+    {makePose(eye(-184, 1, 219, 34, 52, -4),
+              eye(184, 2, 215, 48, 35, 3),
+              0.995f, 0, -6, 0, 1, 2),
+     130, 100, MimoFace::Easing::Smooth},
+    // F138: finish with round, relaxed eyes and a trace of curiosity.
+    {makePose(eye(-186, -2, 211, 245, 3, -2, 0, 0, -0.08f, 0.97f),
+              eye(186, 1, 209, 242, 3, 2, 0, 0, -0.06f, 0.97f),
+              0.995f, 0, -10, 0, 0, 1),
+     260, 200, MimoFace::Easing::Smooth},
 };
 
 // Sad: 309 frames at 60 fps. Arrival frames describe the repeating cycle.
@@ -740,19 +730,19 @@ constexpr MimoFace::Keyframe kDizzyFrames[] = {
 // Keep the effect in the same white eye silhouettes as the other expressions.
 constexpr MimoFace::Keyframe kPlugInFrames[] = {
     // Notice power arriving from the connector above.
-    {makePose(eye(-184, -6, 198, 280, 0, -3, 0.04f, 0.45f, -0.85f),
-              eye(184, -6, 198, 268, 0, 3, 0.04f, -0.45f, -0.85f),
+    {makePose(eye(-184, -6, 198, 280, 0, -3, 0.04f, 0.4f, -0.75f),
+              eye(184, -6, 198, 268, 0, 3, 0.04f, -0.4f, -0.75f),
               1, 0, -18, 0, -3),
      300, 155, MimoFace::Easing::Smooth},
-    // Gather: sink and squeeze before the energy lifts the face.
-    {makePose(eye(-177, 3, 224, 42, -25, -3),
-              eye(177, 5, 222, 48, -22, 3),
-              0.96f, 0, 25, 0, 3),
+    // Gather with a happy squeeze before the energy lifts the face.
+    {makePose(eye(-177, 3, 224, 42, 24, -3),
+              eye(177, 5, 222, 48, 22, 3),
+              0.98f, 0, 17, 0, 2),
      525, 140, MimoFace::Easing::Gather},
     // Open into a soft, rounded boost with warm, readable pupils.
-    {makePose(eye(-178, -2, 204, 258, 3, -1, 0, 0, -0.04f, 0.84f),
-              eye(178, 0, 200, 250, 3, 1, 0, 0, -0.04f, 0.86f),
-              1.018f, 0, -17, 0, -1),
+    {makePose(eye(-178, -2, 204, 258, 3, -1, 0, 0, -0.04f, 0.94f),
+              eye(178, 0, 200, 250, 3, 1, 0, 0, -0.04f, 0.94f),
+              1.025f, 0, -22, 0, -1),
      420, 1540, MimoFace::Easing::Smooth},
     // Melt into a small, happy crescent between the pulses.
     {makePose(eye(-182, -3, 224, 46, 48, -2),
@@ -769,7 +759,7 @@ constexpr uint16_t kPlugInReleaseMs = 630;
 constexpr uint16_t kPlugInBoostStartMs = 1120;
 constexpr uint16_t kPlugInBoostEndMs = 3080;
 
-// Two gentle swells carry a tiny buoyant wobble. The envelope is zero at
+// Two gentle swells carry a small, playful tingle. The envelope is zero at
 // both ends, so neither the boost nor its removal introduces a pose jump.
 MimoFace::Pose energizePose(MimoFace::Pose pose, uint32_t elapsedMs) {
     if (elapsedMs <= kPlugInBoostStartMs || elapsedMs >= kPlugInBoostEndMs)
@@ -780,16 +770,16 @@ MimoFace::Pose energizePose(MimoFace::Pose pose, uint32_t elapsedMs) {
     const float swell = 0.5f - 0.5f * cosf(4.0f * kPi * t / duration);
     const float energy = envelope * (0.35f + 0.65f * swell);
     const float buoyancy = sinf(2.0f * kPi * 2.4f * t);
-    pose.faceX += 1.4f * energy * buoyancy;
-    pose.faceY -= 5.0f * energy;
-    pose.faceScale *= 1.0f + 0.014f * energy;
-    pose.headRoll += 0.25f * energy * buoyancy;
-    pose.leftEye.height *= 1.0f + 0.018f * energy;
-    pose.rightEye.height *= 1.0f + 0.016f * energy;
-    pose.leftEye.y += 0.8f * energy * buoyancy;
-    pose.rightEye.y -= 0.8f * energy * buoyancy;
-    pose.leftEye.pupilScale *= 1.0f - 0.07f * energy;
-    pose.rightEye.pupilScale *= 1.0f - 0.07f * energy;
+    pose.faceX += 2.8f * energy * buoyancy;
+    pose.faceY -= 9.0f * energy;
+    pose.faceScale *= 1.0f + 0.022f * energy;
+    pose.headRoll += 0.45f * energy * buoyancy;
+    pose.leftEye.height *= 1.0f + 0.025f * energy;
+    pose.rightEye.height *= 1.0f + 0.023f * energy;
+    pose.leftEye.y += 1.5f * energy * buoyancy;
+    pose.rightEye.y -= 1.5f * energy * buoyancy;
+    pose.leftEye.pupilScale *= 1.0f - 0.04f * energy;
+    pose.rightEye.pupilScale *= 1.0f - 0.04f * energy;
     return pose;
 }
 
