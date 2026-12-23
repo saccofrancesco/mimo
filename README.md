@@ -150,7 +150,8 @@ warm yellow eyes with darker amber pupils; `PURPLE` uses soft lavender eyes
 with deep violet pupils. Eye and pupil colors are stored as RGB565 hexadecimal
 values. To convert 8-bit RGB components (`r`, `g`, `b`) to RGB565, use
 `((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)`. Keep the pupil darker than
-the eye so it remains visible.
+the eye so it remains visible. The spinning rings in the dizzy animation use
+the active profile's eye and pupil colors automatically.
 
 For a temporary test, change `MIMO_SELECTED_PROFILE` near the top of
 `mimo.local.h` before building. Choose one line:
