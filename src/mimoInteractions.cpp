@@ -132,7 +132,7 @@ void MimoInteractions::handleTouch(uint32_t nowMs) {
             if (!gestureCommitted_ &&
                 abs(deltaY) >= mimoConfig::kGestureCommitPx) {
                 triggerExpression(deltaY > 0 ? ExpressionId::Sleepy
-                                             : ExpressionId::Surprised,
+                                             : ExpressionId::Excited,
                                   nowMs, kSwipeTransitionMs);
                 gestureCommitted_ = true;
             }
