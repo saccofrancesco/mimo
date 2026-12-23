@@ -16,13 +16,58 @@ class DizzyMotion {
     Body left{-190, 0, 0, 0, 0, 0};
     Body right{190, 0, 0, 0, 0, 0};
 
-    void advance(float seconds, float ax, float ay) {
+    // Keep rapid reversals in arrival order instead of cancelling forces.
+    void push(float x, float y) {
+        const float length = hypotf(x, y);
+        if (length < 0.01f) return;
+        const float gain = std::min(1.35f, length) / length;
+        const Swing swing{x * gain, y * gain};
+        if (count_ == kCapacity) {
+            // Bound latency under sustained shaking; retain the newest turn.
+            swings_[(head_ + count_ - 1) % kCapacity] = swing;
+        } else {
+            swings_[(head_ + count_++) % kCapacity] = swing;
+        }
+        quiet_ = 0;
+    }
+
+    bool settled() const {
+        return !count_ && quiet_ > 3.0f &&
+               hypotf(left.vx, left.vy) < 70 &&
+               hypotf(right.vx, right.vy) < 70;
+    }
+
+    void advance(float seconds, float ax = 0, float ay = 0) {
+        // Manual demos use the same swing queue as sensor events.
+        const float length = hypotf(ax, ay);
+        if (length > 0.3f &&
+            (lastX_ * ax + lastY_ * ay <= 0 || !driven_)) {
+            push(ax, ay);
+            lastX_ = ax; lastY_ = ay; driven_ = true;
+        }
+        if (length < 0.1f) driven_ = false;
         while (seconds > 0) {
             const float dt = std::min(seconds, 0.006f);
             seconds -= dt;
-            // Unequal response times keep the pair from moving in lockstep.
-            move(left, -190, ax, ay, 1.0f, dt);
-            move(right, 190, ax, ay, 0.84f, dt);
+            if (count_ && (age_ >= 0.36f || (hit_ && age_ >= 0.18f))) {
+                const Swing swing = swings_[head_];
+                head_ = (head_ + 1) % kCapacity;
+                --count_;
+                left.vx = left.vx * 0.15f + swing.x * 3000;
+                left.vy = left.vy * 0.15f + swing.y * 3000;
+                right.vx = right.vx * 0.15f + swing.x * 2700;
+                right.vy = right.vy * 0.15f + swing.y * 2700;
+                age_ = 0; quiet_ = 0; hit_ = false;
+            }
+            age_ += dt;
+            quiet_ += dt;
+            // Keep the fast ricochet, then ease into a light home spring.
+            // Avoid a strong damping ramp that reads as a sudden brake.
+            const float settle = std::max(0.0f, std::min(1.0f,
+                (quiet_ - 2.4f) / 1.3f));
+            const bool leftHit = move(left, -190, settle, dt);
+            const bool rightHit = move(right, 190, settle, dt);
+            hit_ = hit_ || leftHit || rightHit;
             separate();
         }
     }
@@ -51,12 +96,20 @@ class DizzyMotion {
     static constexpr float kRadius = 345;
     static constexpr float kGap = 300;
 
-    static void move(Body &b, float home, float ax, float ay, float response,
-                     float dt) {
-        const float spring = 135 * response;
-        const float drive = 78000 * response;
-        b.vx += ((home - b.x) * spring - 9 * b.vx + drive * ax) * dt;
-        b.vy += (-b.y * spring - 9 * b.vy + drive * ay) * dt;
+    struct Swing { float x, y; };
+    static constexpr unsigned kCapacity = 16;
+    Swing swings_[kCapacity]{};
+    unsigned head_ = 0, count_ = 0;
+    float age_ = 1, quiet_ = 0, lastX_ = 0, lastY_ = 0;
+    bool hit_ = false, driven_ = false;
+
+    static bool move(Body &b, float home, float settle, float dt) {
+        // Twice the settling frequency: spring scales quadratically, damping
+        // linearly, preserving the character of the shorter return.
+        const float spring = 40 * settle;
+        const float damping = 0.16f + 3.2f * settle;
+        b.vx += ((home - b.x) * spring - damping * b.vx) * dt;
+        b.vy += (-b.y * spring - damping * b.vy) * dt;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         b.squashX *= 1 - 14 * dt;
@@ -64,7 +117,7 @@ class DizzyMotion {
 
         const float r2 = b.x * b.x + b.y * b.y;
         if (r2 <= kRadius * kRadius)
-            return;
+            return false;
         const float r = sqrtf(r2);
         const float nx = b.x / r, ny = b.y / r;
         b.x = nx * kRadius;
@@ -73,11 +126,12 @@ class DizzyMotion {
         // sending the two eyes off at different angles on the next bounce.
         const float speed = std::max(0.0f, b.vx * nx + b.vy * ny);
         const float skid = 0.32f * std::max(0.0f, speed - 900);
-        b.vx -= 1.66f * speed * nx + skid * ny;
-        b.vy -= 1.66f * speed * ny - skid * nx;
+        b.vx -= 1.94f * speed * nx + skid * ny;
+        b.vy -= 1.94f * speed * ny - skid * nx;
         const float impact = std::min(1.0f, speed / 2450);
         b.squashX = std::max(b.squashX, impact * nx * nx);
         b.squashY = std::max(b.squashY, impact * ny * ny);
+        return true;
     }
 
     void separate() {
@@ -92,7 +146,7 @@ class DizzyMotion {
             if (fabsf(b.y) > yMax) {
                 b.y = copysignf(yMax, b.y);
                 if (b.y * b.vy > 0)
-                    b.vy *= -0.55f;
+                    b.vy *= -0.85f;
             }
             return sqrtf(kRadius * kRadius - b.y * b.y) - kGap * 0.5f;
         };
@@ -102,8 +156,8 @@ class DizzyMotion {
         left.x = center - kGap * 0.5f;
         right.x = center + kGap * 0.5f;
         const float closing = std::max(0.0f, left.vx - right.vx);
-        left.vx -= 0.78f * closing;
-        right.vx += 0.78f * closing;
+        left.vx -= 0.93f * closing;
+        right.vx += 0.93f * closing;
         const float impact = std::min(1.0f, closing / 3500);
         left.squashX = std::max(left.squashX, impact);
         right.squashX = std::max(right.squashX, impact);
