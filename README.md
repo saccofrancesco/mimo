@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="#tldr">TL;DR</a> •
+  <a href="#animations">Animations</a> •
   <a href="#key-features">Key Features</a> •
   <a href="#interactions">Interactions</a> •
   <a href="#quickstart">Quickstart</a> •
@@ -31,6 +32,43 @@
 ## 📌 TL;DR
 
 Mimo turns the round screen of the M5Stack StopWatch into an expressive little companion. It reacts to taps, swipes, device movement, and charging with animated expressions and vibration feedback.
+
+---
+
+## Animations
+
+Meet Mimo on the StopWatch's circular screen. These looping previews show all
+twelve expressions and the charging reaction. Select any animation to open its
+466 × 466, 60 fps video.
+
+<table>
+  <tr>
+    <td align="center"><strong>Idle</strong><br><a href="docs/animations/idle.mp4"><img src="docs/animations/idle.gif" width="240" height="240" alt="Mimo looking around"></a></td>
+    <td align="center"><strong>Listening</strong><br><a href="docs/animations/listening.mp4"><img src="docs/animations/listening.gif" width="240" height="240" alt="Mimo leaning in to listen"></a></td>
+    <td align="center"><strong>Thinking</strong><br><a href="docs/animations/thinking.mp4"><img src="docs/animations/thinking.gif" width="240" height="240" alt="Mimo pondering"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Happy</strong><br><a href="docs/animations/happy.mp4"><img src="docs/animations/happy.gif" width="240" height="240" alt="Mimo smiling"></a></td>
+    <td align="center"><strong>Excited</strong><br><a href="docs/animations/excited.mp4"><img src="docs/animations/excited.gif" width="240" height="240" alt="Mimo bouncing with excitement"></a></td>
+    <td align="center"><strong>Curious</strong><br><a href="docs/animations/curious.mp4"><img src="docs/animations/curious.gif" width="240" height="240" alt="Mimo inspecting something"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Confused</strong><br><a href="docs/animations/confused.mp4"><img src="docs/animations/confused.gif" width="240" height="240" alt="Mimo looking puzzled"></a></td>
+    <td align="center"><strong>Angry</strong><br><a href="docs/animations/angry.mp4"><img src="docs/animations/angry.gif" width="240" height="240" alt="Mimo narrowing its eyes"></a></td>
+    <td align="center"><strong>Surprised</strong><br><a href="docs/animations/surprised.mp4"><img src="docs/animations/surprised.gif" width="240" height="240" alt="Mimo opening its eyes wide"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Sad</strong><br><a href="docs/animations/sad.mp4"><img src="docs/animations/sad.gif" width="240" height="240" alt="Mimo looking down sadly"></a></td>
+    <td align="center"><strong>Sleepy</strong><br><a href="docs/animations/sleepy.mp4"><img src="docs/animations/sleepy.gif" width="240" height="240" alt="Mimo drifting to sleep"></a></td>
+    <td align="center"><strong>Dizzy</strong><br><a href="docs/animations/dizzy.mp4"><img src="docs/animations/dizzy.gif" width="240" height="240" alt="Mimo reacting to a shake"></a></td>
+  </tr>
+  <tr>
+    <td colspan="3" align="center"><strong>Charging</strong><br><a href="docs/animations/charging.mp4"><img src="docs/animations/charging.gif" width="240" height="240" alt="Mimo gathering energy, pulsing, and relaxing"></a><br>A slow energy boost, then back to normal.</td>
+  </tr>
+</table>
+
+Previews use the firmware renderer. See [preview generation](docs/animations/README.md)
+for formats and regeneration commands.
 
 ---
 
@@ -49,7 +87,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 - **Idle personality** – After each automatic action, Mimo rests for a random 2.5–5.5 seconds, then looks around or plays Listening, Thinking, Excited, Curious, Confused, or Sad. A shuffled set gives every action a turn and prevents consecutive repeats. Blinking has its own rhythm; held tilt does not pause automatic playback.
 - **Touch reactions** – Tap, hold, and swipe to change expressions or move Mimo's gaze.
 - **Motion reactions** – Tilt the StopWatch to guide Mimo's gaze or shake it to trigger a dizzy reaction.
-- **Charging reaction** – When USB power connects, Mimo glances up toward the port, squeezes its eyes shut, and springs awake.
+- **Charging reaction** – When USB power connects, Mimo gathers energy, opens into a gently trembling boost with three slow pulses, then relaxes back to its normal expression over seven seconds.
 - **Haptic feedback** – The built-in vibration motor responds to key interactions.
 - **Serial control** – Trigger expressions from a serial monitor or another serial client.
 
@@ -67,7 +105,7 @@ Mimo turns the round screen of the M5Stack StopWatch into an expressive little c
 | Swipe up | Shows Surprised. |
 | Swipe down | Shows Sleepy. |
 | Tilt the device | Moves Mimo's gaze with the StopWatch. |
-| Shake the device | Shake back and forth horizontally, vertically, or diagonally. The eyes bounce and squash against the rim, then settle when you stop. |
+| Shake the device | Shake back and forth horizontally, vertically, or diagonally. Rapid swings are remembered in order; the eyes bounce and squash against the rim, then keep coasting for several seconds after you stop. |
 | Connect USB power | Plays the charging reaction once. |
 
 ---
